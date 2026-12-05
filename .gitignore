@@ -1,0 +1,4 @@
+# I dati veri non vanno nel repo pubblico.
+agora.json
+dati/
+*.csv

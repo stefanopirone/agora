@@ -1,0 +1,27 @@
+{
+  "name": "agora-app",
+  "version": "0.1.0",
+  "description": "Agorà: dove e quanto si spende per la spesa, scontrino per scontrino",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "dal-foglio": "node scripts/dal-foglio.ts"
+  },
+  "dependencies": {
+    "idb": "^8.0.4",
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^22.20.7",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
