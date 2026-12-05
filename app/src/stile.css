@@ -8,11 +8,12 @@
   --neutro: #4b6b5a;
 
   /* I supermercati: gli stessi colori del foglio dati. */
+  /* Validati per daltonismo e contrasto (skill dataviz, validate_palette.js). */
   --n-conad: #d2452f;
   --n-lidl: #2463c7;
-  --n-oasi: #2f9a5c;
-  --n-tigre: #e3892b;
-  --n-eurospin: #7d55c7;
+  --n-oasi: #24917a;
+  --n-tigre: #cf7f12;
+  --n-eurospin: #8a5bd0;
   --n-altro: #6d6a62;
 
   color-scheme: light dark;
@@ -31,11 +32,11 @@
     --filo: #33312c;
     --vuoto: #2b2a26;
     --neutro: #7fb394;
-    --n-conad: #ec6a52;
-    --n-lidl: #5b8ff0;
-    --n-oasi: #4cc07e;
-    --n-tigre: #f2a24f;
-    --n-eurospin: #a283e6;
+    --n-conad: #e8644d;
+    --n-lidl: #5c8ff0;
+    --n-oasi: #30a88b;
+    --n-tigre: #c88528;
+    --n-eurospin: #a684ec;
     --n-altro: #9a968c;
   }
 }
@@ -56,7 +57,7 @@ button {
 .app {
   max-width: 560px;
   margin: 0 auto;
-  padding: max(14px, env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));
+  padding: max(14px, env(safe-area-inset-top)) 14px calc(88px + env(safe-area-inset-bottom));
 }
 
 /* ---------- testata ---------- */
@@ -377,23 +378,40 @@ h3 {
   margin: 14px 0 0;
   padding: 0;
   display: grid;
-  gap: 9px;
+  gap: 14px;
 }
 
-.barre li {
+.riga-barra {
   display: grid;
-  grid-template-columns: 70px 1fr 86px;
-  grid-template-rows: auto auto;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "nome importo" "barra barra" "conto conto";
   column-gap: 10px;
+  row-gap: 4px;
   align-items: center;
-  font-size: 13px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 14px;
+}
+
+button.riga-barra {
+  cursor: pointer;
+}
+
+button.riga-barra .nome::after {
+  content: " ›";
+  color: var(--tenue);
 }
 
 .barre .nome {
+  grid-area: nome;
   font-weight: 600;
 }
 
 .barra {
+  grid-area: barra;
   height: 8px;
   border-radius: 999px;
   background: var(--vuoto);
@@ -403,19 +421,25 @@ h3 {
 .barra i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: 0 4px 4px 0;
   background: var(--c);
 }
 
 .barre .importo {
+  grid-area: importo;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   text-align: right;
 }
 
 .barre .conto {
-  grid-column: 2 / 4;
-  font-size: 11px;
+  grid-area: conto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.35;
   color: var(--tenue);
 }
 
@@ -542,4 +566,278 @@ h3 {
   font-size: 11px;
   color: var(--tenue);
   font-weight: 400;
+}
+
+/* ---------- navigazione ---------- */
+
+.schede {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--foglio) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--filo);
+}
+
+.schede button {
+  flex: 1;
+  max-width: 170px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--tenue);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schede button.attivo {
+  color: var(--inchiostro);
+  background: var(--vuoto);
+}
+
+.schede svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.indietro {
+  border: 0;
+  background: none;
+  padding: 4px 2px 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tenue);
+  cursor: pointer;
+}
+
+.carta.sottile {
+  padding: 10px 14px;
+}
+
+.carta.sottile .comandi {
+  margin-bottom: 0;
+}
+
+/* ---------- filtri ---------- */
+
+.chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 2px 10px;
+  margin-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chips button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--filo);
+  background: var(--foglio);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tenue);
+  cursor: pointer;
+}
+
+.chips button.attivo {
+  color: var(--carta);
+  background: var(--inchiostro);
+  border-color: var(--inchiostro);
+}
+
+.chips button i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.carta .chips {
+  padding-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.segmenti.largo {
+  display: flex;
+  margin-bottom: 10px;
+}
+
+.segmenti.largo button {
+  flex: 1;
+  padding: 7px 10px;
+}
+
+.nota.piccola,
+.nota.spiegazione {
+  font-size: 12px;
+}
+
+.nota.spiegazione {
+  margin: 0 4px 12px;
+}
+
+.nota.sconto {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--n-tigre) 13%, var(--foglio));
+  color: var(--inchiostro);
+  line-height: 1.45;
+}
+
+.bottone.largo {
+  width: 100%;
+  padding: 11px 16px;
+  margin-bottom: 12px;
+}
+
+/* ---------- elenchi toccabili ---------- */
+
+.elenco {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.elenco button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px solid var(--filo);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.elenco li:last-child button {
+  border-bottom: 0;
+}
+
+.elenco small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.pallini {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pallini i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.freccia {
+  color: var(--tenue);
+  font-size: 20px;
+}
+
+/* ---------- grafici ---------- */
+
+.colonne svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.griglia-asse line {
+  stroke: var(--filo);
+  stroke-width: 1;
+}
+
+.griglia-asse text,
+.etichetta-asse {
+  fill: var(--tenue);
+  font-size: 9px;
+  font-family: inherit;
+}
+
+.bersaglio {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.colonne g.spenta path {
+  opacity: 0.35;
+}
+
+.legenda-serie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--tenue);
+}
+
+.legenda-serie span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legenda-serie i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--c);
+}
+
+.lettura {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--tenue);
+  line-height: 1.45;
+  min-height: 2.9em;
+}
+
+.lettura strong {
+  color: var(--inchiostro);
+}
+
+.andamento {
+  flex: none;
+}
+
+.andamento path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }

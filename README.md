@@ -1,6 +1,6 @@
 # Agorà
 
-Dove e quanto si spende per la spesa, scontrino per scontrino: in quali supermercati si va, quanto si spende, e (presto) dove conviene comprare cosa.
+Dove e quanto si spende per la spesa, scontrino per scontrino: in quali supermercati si va, quanto si spende per reparto e dove conviene comprare cosa.
 
 **Sul telefono:** https://stefanopirone.github.io/agora/ → in Chrome (Android) menu ⋮ → "Aggiungi a schermata Home"; su iPhone, in Safari, Condividi → "Aggiungi alla schermata Home".
 
@@ -33,12 +33,23 @@ Il file **non va messo nel repo**.
 
 ## Cosa c'è
 
-- **Griglia mensile**: una riga per supermercato, un quadratino per giorno. Più il colore è pieno, più si è speso quel giorno (fino a 20 €, 50 €, 100 €, oltre).
-- **Griglia annuale**: un quadratino per mese; l'intensità dice quante volte ci si è andati (1, 2–3, 4–6, 7 o più).
-- **Swipe** a destra e a sinistra (o le frecce) per cambiare mese o anno. Toccando un quadratino si vedono gli scontrini di quel giorno o mese.
-- **Riepilogo** del periodo: totale, numero di spese, quota in buoni pasto, spesa per supermercato; nel mese l'elenco degli scontrini, nell'anno il mese per mese.
+Tre sezioni, in basso: **Calendario**, **Reparti**, **Confronti**. Il tasto indietro del telefono torna al passo prima.
 
-In arrivo: dettaglio per reparto (pesce, carne, frutta e verdura, banco salumi e formaggi, colazione, dispensa, bevande, casalinghi) e confronti dei prezzi, esatti (stesso prodotto in supermercati diversi) e per tipologia (le birre tra loro), sempre sul prezzo pieno con una nota per chi vince grazie allo sconto.
+**Calendario**
+- Griglia mensile: una riga per supermercato, un quadratino per giorno. Più il colore è pieno, più si è speso quel giorno (fino a 20 €, 50 €, 100 €, oltre).
+- Griglia annuale: un quadratino per mese; l'intensità dice quante volte ci si è andati (1, 2–3, 4–6, 7 o più).
+- Swipe a destra e a sinistra (o le frecce) per cambiare mese o anno; toccando un quadratino si vedono gli scontrini.
+- Riepilogo del periodo: totale, quota in buoni pasto, spesa per supermercato; nel mese l'elenco degli scontrini, nell'anno il mese per mese.
+
+**Reparti** (pesce, carne, frutta e verdura, banco salumi e formaggi, colazione, dispensa, bevande, casalinghi)
+- Spesa per reparto nel mese o nell'anno scelto, con la variazione rispetto al periodo prima; filtro per supermercato.
+- Per ogni reparto: dove l'hai comprato, andamento mese per mese diviso per supermercato, prodotti con quantità e prezzo medio pagato.
+- I buoni sconto sul totale dello scontrino si contano a parte: non appartengono a un reparto.
+
+**Confronti**
+- *Stesso prodotto*: lo stesso prodotto in supermercati diversi, o in formati diversi nello stesso supermercato (gnocchi da 500 g e da 800 g). Il peso letto dalla bilancia non fa un formato nuovo.
+- *Per tipologia*: prodotti diversi della stessa famiglia (le birre, gli yogurt greci), in tutti i supermercati o in uno solo.
+- Si confronta sempre il **prezzo pieno** per kg, litro o pezzo, dall'ultimo acquisto; accanto il prezzo pagato quando c'era uno sconto, e una nota quando con lo sconto vincerebbe un altro. Con più acquisti dello stesso prodotto compare l'andamento del prezzo.
 
 ## Provarla sul computer
 

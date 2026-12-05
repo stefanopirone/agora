@@ -1,21 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { righeAnalisi } from "./analisi.ts";
 import { dimentica, leggiSalvato, salva } from "./archivio.ts";
 import { grigliaAnno, grigliaMese, periodoIniziale, riepiloga, spostaMese, type RigaGriglia } from "./calcoli.ts";
+import { Confronti, type Modo } from "./confronti.tsx";
 import { archivioDemo } from "./demo.ts";
 import { euro, giornoEsteso, maiuscola, MESI, spese } from "./formato.ts";
+import { coloreNegozio } from "./grafici.tsx";
 import { Griglia, type Selezione, type Vista } from "./griglia.tsx";
 import { FileNonValido, leggiArchivio } from "./importa.ts";
+import { Reparti } from "./reparti.tsx";
 import type { Archivio, Scontrino } from "./tipi.ts";
 
 const LINK_FORMATO = "https://github.com/stefanopirone/agora/blob/main/FORMATO.md";
 
+type Sezione = "calendario" | "reparti" | "confronti";
+
+/** Dove si è nell'app: va nella history, così il tasto indietro del telefono torna al passo prima. */
+interface Pagina {
+  sezione: Sezione;
+  reparto: string | null;
+  prodotto: string | null;
+  tipologia: string | null;
+  modo: Modo;
+}
+
+const INIZIO: Pagina = { sezione: "calendario", reparto: null, prodotto: null, tipologia: null, modo: "prodotti" };
+
 export function App() {
   const [archivio, setArchivio] = useState<Archivio | null>(null);
   const [demo, setDemo] = useState(false);
+  const [pagina, setPagina] = useState<Pagina>(INIZIO);
   const [vista, setVista] = useState<Vista>("mese");
   const [periodo, setPeriodo] = useState({ anno: 0, mese: 0 });
   const [verso, setVerso] = useState(0);
   const [selezione, setSelezione] = useState<Selezione | null>(null);
+  const [negozio, setNegozio] = useState<string | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -31,13 +50,26 @@ export function App() {
     leggiSalvato()
       .then((a) => usa(a ?? archivioDemo(), !a))
       .catch(() => usa(archivioDemo(), true));
+    history.replaceState(INIZIO, "");
+    const torna = (e: PopStateEvent) => setPagina((e.state as Pagina | null) ?? INIZIO);
+    addEventListener("popstate", torna);
+    return () => removeEventListener("popstate", torna);
   }, []);
 
-  const righe: RigaGriglia[] = useMemo(() => {
+  const vai = (modifiche: Partial<Pagina>) => {
+    const nuova = { ...pagina, ...modifiche };
+    history.pushState(nuova, "");
+    setPagina(nuova);
+    scrollTo({ top: 0 });
+  };
+  const indietro = () => history.back();
+
+  const righeGriglia: RigaGriglia[] = useMemo(() => {
     if (!archivio) return [];
     return vista === "mese" ? grigliaMese(archivio, periodo.anno, periodo.mese) : grigliaAnno(archivio, periodo.anno);
   }, [archivio, vista, periodo]);
-  const riepilogo = useMemo(() => riepiloga(righe), [righe]);
+  const riepilogo = useMemo(() => riepiloga(righeGriglia), [righeGriglia]);
+  const analisi = useMemo(() => (archivio ? righeAnalisi(archivio) : []), [archivio]);
 
   if (!archivio) return <main class="app" />;
 
@@ -69,11 +101,40 @@ export function App() {
   };
 
   const titolo = vista === "mese" ? `${maiuscola(MESI[periodo.mese - 1]!)} ${periodo.anno}` : String(periodo.anno);
-  const scelti = selezione ? (righe.find((r) => r.negozio.id === selezione.negozio)?.celle[selezione.indice]?.scontrini ?? []) : [];
-  const scontriniPeriodo = righe
-    .flatMap((r) => r.celle.flatMap((c) => c.scontrini))
-    .sort((a, b) => (b.data + (b.ora ?? "")).localeCompare(a.data + (a.ora ?? "")));
   const nomeNegozio = (id: string) => archivio.negozi.find((n) => n.id === id)?.nome ?? id;
+  const p = { vista, anno: periodo.anno, mese: periodo.mese };
+
+  const comandi = (
+    <div class="comandi">
+      <div class="segmenti" role="tablist">
+        {(["mese", "anno"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={vista === v}
+            class={vista === v ? "attivo" : ""}
+            onClick={() => {
+              setVista(v);
+              setSelezione(null);
+              setVerso(0);
+            }}
+          >
+            {v === "mese" ? "Mese" : "Anno"}
+          </button>
+        ))}
+      </div>
+      <div class="periodo">
+        <button type="button" aria-label="Periodo precedente" onClick={() => sposta(-1)}>
+          ‹
+        </button>
+        <strong>{titolo}</strong>
+        <button type="button" aria-label="Periodo successivo" onClick={() => sposta(1)}>
+          ›
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <main class="app">
@@ -99,105 +160,113 @@ export function App() {
         </p>
       )}
 
-      <section class="carta">
-        <div class="comandi">
-          <div class="segmenti" role="tablist">
-            {(["mese", "anno"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={vista === v}
-                class={vista === v ? "attivo" : ""}
-                onClick={() => {
-                  setVista(v);
-                  setSelezione(null);
+      {pagina.sezione === "calendario" && (
+        <>
+          <section class="carta">
+            {comandi}
+            <Griglia
+              vista={vista}
+              anno={periodo.anno}
+              mese={periodo.mese}
+              righe={righeGriglia}
+              selezione={selezione}
+              verso={verso}
+              onSeleziona={setSelezione}
+              onSposta={sposta}
+            />
+            {selezione && <DettaglioCella righe={righeGriglia} selezione={selezione} vista={vista} anno={periodo.anno} nomeNegozio={nomeNegozio} />}
+          </section>
+
+          <section class="carta">
+            <h2>{titolo}</h2>
+            {riepilogo.spese === 0 ? (
+              <p class="vuoto">Nessuna spesa in questo periodo.</p>
+            ) : (
+              <>
+                <p class="cifra">
+                  {euro(riepilogo.totale)} <span>in {spese(riepilogo.spese)}</span>
+                </p>
+                {riepilogo.buoniPasto > 0 && <p class="nota">di cui {euro(riepilogo.buoniPasto)} in buoni pasto</p>}
+                <ul class="barre">
+                  {riepilogo.perNegozio.map((x) => (
+                    <li key={x.negozio.id} style={{ "--c": coloreNegozio(x.negozio.id) }}>
+                      <div class="riga-barra">
+                        <span class="nome">{x.negozio.nome}</span>
+                        <span class="barra">
+                          <i style={{ width: `${(x.totale / riepilogo.totale) * 100}%` }} />
+                        </span>
+                        <span class="importo">{euro(x.totale)}</span>
+                        <span class="conto">{spese(x.spese)}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+
+          {vista === "mese" && riepilogo.spese > 0 && (
+            <section class="carta">
+              <h2>Scontrini</h2>
+              <ElencoScontrini
+                scontrini={righeGriglia.flatMap((r) => r.celle.flatMap((c) => c.scontrini)).sort((a, b) => (b.data + (b.ora ?? "")).localeCompare(a.data + (a.ora ?? "")))}
+                nomeNegozio={nomeNegozio}
+                conData
+              />
+            </section>
+          )}
+
+          {vista === "anno" && riepilogo.spese > 0 && (
+            <section class="carta">
+              <h2>Mese per mese</h2>
+              <ElencoMesi
+                righe={righeGriglia}
+                onApri={(m) => {
+                  setVista("mese");
                   setVerso(0);
+                  setSelezione(null);
+                  setPeriodo((x) => ({ anno: x.anno, mese: m }));
                 }}
-              >
-                {v === "mese" ? "Mese" : "Anno"}
-              </button>
-            ))}
-          </div>
-          <div class="periodo">
-            <button type="button" aria-label="Periodo precedente" onClick={() => sposta(-1)}>
-              ‹
-            </button>
-            <strong>{titolo}</strong>
-            <button type="button" aria-label="Periodo successivo" onClick={() => sposta(1)}>
-              ›
-            </button>
-          </div>
-        </div>
-
-        <Griglia
-          vista={vista}
-          anno={periodo.anno}
-          mese={periodo.mese}
-          righe={righe}
-          selezione={selezione}
-          verso={verso}
-          onSeleziona={setSelezione}
-          onSposta={sposta}
-        />
-
-        {selezione && scelti.length > 0 && (
-          <div class="dettaglio">
-            <h3>
-              {nomeNegozio(selezione.negozio)} ·{" "}
-              {vista === "mese" ? giornoEsteso(scelti[0]!.data) : `${MESI[selezione.indice]} ${periodo.anno}`}
-            </h3>
-            <ElencoScontrini scontrini={scelti} nomeNegozio={nomeNegozio} />
-          </div>
-        )}
-      </section>
-
-      <section class="carta">
-        <h2>{titolo}</h2>
-        {riepilogo.spese === 0 ? (
-          <p class="vuoto">Nessuna spesa in questo periodo.</p>
-        ) : (
-          <>
-            <p class="cifra">
-              {euro(riepilogo.totale)} <span>in {spese(riepilogo.spese)}</span>
-            </p>
-            {riepilogo.buoniPasto > 0 && <p class="nota">di cui {euro(riepilogo.buoniPasto)} in buoni pasto</p>}
-            <ul class="barre">
-              {riepilogo.perNegozio.map((x) => (
-                <li key={x.negozio.id} style={{ "--c": `var(--n-${x.negozio.id}, var(--n-altro))` }}>
-                  <span class="nome">{x.negozio.nome}</span>
-                  <span class="barra">
-                    <i style={{ width: `${(x.totale / riepilogo.totale) * 100}%` }} />
-                  </span>
-                  <span class="importo">{euro(x.totale)}</span>
-                  <span class="conto">{spese(x.spese)}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
-
-      {vista === "mese" && scontriniPeriodo.length > 0 && (
-        <section class="carta">
-          <h2>Scontrini</h2>
-          <ElencoScontrini scontrini={scontriniPeriodo} nomeNegozio={nomeNegozio} conData />
-        </section>
+              />
+            </section>
+          )}
+        </>
       )}
 
-      {vista === "anno" && riepilogo.spese > 0 && (
-        <section class="carta">
-          <h2>Mese per mese</h2>
-          <ElencoMesi
-            righe={righe}
-            onApri={(m) => {
-              setVista("mese");
-              setVerso(0);
-              setSelezione(null);
-              setPeriodo((p) => ({ anno: p.anno, mese: m }));
-            }}
+      {pagina.sezione === "reparti" && (
+        <>
+          <section class="carta sottile">{comandi}</section>
+          <Reparti
+            archivio={archivio}
+            righe={analisi}
+            periodo={p}
+            negozio={negozio}
+            onNegozio={setNegozio}
+            reparto={pagina.reparto}
+            onReparto={(id) => vai({ reparto: id })}
+            onProdotto={(id) => vai({ sezione: "confronti", prodotto: id, tipologia: null })}
+            onTipologia={(nome) => vai({ sezione: "confronti", tipologia: nome, prodotto: null })}
+            onIndietro={indietro}
           />
-        </section>
+        </>
+      )}
+
+      {pagina.sezione === "confronti" && (
+        <Confronti
+          archivio={archivio}
+          righe={analisi}
+          modo={pagina.modo}
+          onModo={(m) => {
+            const nuova = { ...pagina, modo: m };
+            history.replaceState(nuova, "");
+            setPagina(nuova);
+          }}
+          prodotto={pagina.prodotto}
+          tipologia={pagina.tipologia}
+          onProdotto={(id) => vai({ prodotto: id, tipologia: null })}
+          onTipologia={(nome) => vai({ tipologia: nome, prodotto: null })}
+          onIndietro={indietro}
+        />
       )}
 
       <footer class="piede">
@@ -215,7 +284,43 @@ export function App() {
           </a>
         </p>
       </footer>
+
+      <nav class="schede" aria-label="Sezioni">
+        {(
+          [
+            ["calendario", "Calendario", "M4 5h16v15H4zM4 9h16M9 3v4M15 3v4"],
+            ["reparti", "Reparti", "M5 20V11M12 20V5M19 20v-6M3 20h18"],
+            ["confronti", "Confronti", "M8 4v16M16 4v16M4 9h8M12 15h8"],
+          ] as const
+        ).map(([id, nome, icona]) => (
+          <button
+            key={id}
+            type="button"
+            class={pagina.sezione === id ? "attivo" : ""}
+            aria-current={pagina.sezione === id ? "page" : undefined}
+            onClick={() => vai({ ...INIZIO, sezione: id, modo: pagina.modo })}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={icona} />
+            </svg>
+            {nome}
+          </button>
+        ))}
+      </nav>
     </main>
+  );
+}
+
+function DettaglioCella({ righe, selezione, vista, anno, nomeNegozio }: { righe: RigaGriglia[]; selezione: Selezione; vista: Vista; anno: number; nomeNegozio: (id: string) => string }) {
+  const scelti = righe.find((r) => r.negozio.id === selezione.negozio)?.celle[selezione.indice]?.scontrini ?? [];
+  if (!scelti.length) return null;
+  return (
+    <div class="dettaglio">
+      <h3>
+        {nomeNegozio(selezione.negozio)} · {vista === "mese" ? giornoEsteso(scelti[0]!.data) : `${MESI[selezione.indice]} ${anno}`}
+      </h3>
+      <ElencoScontrini scontrini={scelti} nomeNegozio={nomeNegozio} />
+    </div>
   );
 }
 
@@ -225,7 +330,7 @@ function ElencoScontrini({ scontrini, nomeNegozio, conData }: { scontrini: Scont
       {scontrini.map((s) => {
         const buoni = s.pagamenti.filter((p) => p.buoniPasto).reduce((a, p) => a + p.importo, 0);
         return (
-          <li key={s.id} style={{ "--c": `var(--n-${s.negozio}, var(--n-altro))` }}>
+          <li key={s.id} style={{ "--c": coloreNegozio(s.negozio) }}>
             <span class="pallino" />
             <span class="chi">
               <strong>{nomeNegozio(s.negozio)}</strong>
@@ -268,7 +373,7 @@ function ElencoMesi({ righe, onApri }: { righe: RigaGriglia[]; onApri: (mese: nu
                 {m.parti
                   .filter((p) => p.importo > 0)
                   .map((p) => (
-                    <i key={p.id} style={{ width: `${(p.importo / m.totale) * 100}%`, "--c": `var(--n-${p.id}, var(--n-altro))` }} />
+                    <i key={p.id} style={{ width: `${(p.importo / m.totale) * 100}%`, "--c": coloreNegozio(p.id) }} />
                   ))}
               </span>
               <span class="importo">{euro(m.totale)}</span>

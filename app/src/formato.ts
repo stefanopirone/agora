@@ -23,3 +23,20 @@ export function èFineSettimana(anno: number, mese: number, giorno: number): boo
 
 /** "spesa" / "spese" */
 export const spese = (n: number) => `${n} ${n === 1 ? "spesa" : "spese"}`;
+
+const numFmt = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
+const pctFmt = new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
+
+/** "1,69 €/kg", "2,98 €/l", "1,39 €/pz" */
+export const prezzoUnita = (n: number, unita: string) => `${euro(n)}/${unita}`;
+
+/** "2,4 kg", "3 pz" */
+export const quantita = (n: number, unita: string) => `${numFmt.format(n)} ${unita}`;
+
+/** "+12%", "−8%", "0%" */
+export const percento = (n: number) => pctFmt.format(n).replace("-", "−");
+
+const quotaFmt = new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 0 });
+
+/** Una parte del tutto: "33%" (senza segno) */
+export const quota = (n: number) => quotaFmt.format(n);
