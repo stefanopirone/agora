@@ -61,3 +61,13 @@ Ogni **punto vendita** (catena + indirizzo e città) è distinto: due Conad in p
 cd app && npm install && npm run dev
 npm test
 ```
+
+## Aprire uno scontrino da un link
+
+Il kakebo apre il dettaglio di una spesa con un link così:
+
+```
+https://stefanopirone.github.io/agora/#spesa?data=2026-12-05&negozio=oasi&importo=82.99
+```
+
+`data` e `negozio` (l'id della catena) bastano quando quel giorno c'è un solo scontrino della catena; `importo` sceglie tra più scontrini e può essere il totale o la parte pagata con un metodo (bancomat o buoni pasto). Se nei dati del telefono lo scontrino non c'è, l'app lo dice. In alto c'è anche il link di ritorno al kakebo.

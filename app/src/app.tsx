@@ -9,11 +9,13 @@ import { coloreNegozio } from "./grafici.tsx";
 import { Griglia, type Selezione, type Vista } from "./griglia.tsx";
 import { FileNonValido, leggiArchivio } from "./importa.ts";
 import { Reparti } from "./reparti.tsx";
+import { leggiLink, trovaScontrino, type Richiesta } from "./link.ts";
 import { DettaglioScontrino } from "./scontrino.tsx";
 import { idSede, nomi as nomiDa, type Nomi } from "./sedi.ts";
 import type { Archivio, Scontrino } from "./tipi.ts";
 
 const LINK_FORMATO = "https://github.com/stefanopirone/agora/blob/main/FORMATO.md";
+const LINK_KAKEBO = "https://claude.ai/artifact/T19GuYGYXWCihKVfYHkibv";
 
 type Sezione = "calendario" | "reparti" | "confronti";
 
@@ -41,6 +43,8 @@ export function App() {
   const [sede, setSede] = useState<string | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  /** I dati importati su questo telefono, per i link del kakebo che arrivano con l'app già aperta */
+  const salvato = useRef<Archivio | null>(null);
 
   const usa = (a: Archivio, èDemo: boolean) => {
     setArchivio(a);
@@ -50,14 +54,46 @@ export function App() {
     setVerso(0);
   };
 
+  /** Apre il dettaglio dello scontrino che chiede un link del kakebo (#spesa?data=…&negozio=…&importo=…). */
+  const apriDaLink = (a: Archivio, r: Richiesta) => {
+    const id = trovaScontrino(a, r);
+    if (!id) {
+      setErrore(`Non trovo lo scontrino di ${a.negozi.find((n) => n.id === r.negozio)?.nome ?? r.negozio} del ${giornoEsteso(r.data)} nei dati di questo telefono: importa il file aggiornato.`);
+      return;
+    }
+    setPeriodo({ anno: Number(r.data.slice(0, 4)), mese: Number(r.data.slice(5, 7)) });
+    const nuova = { ...INIZIO, scontrino: id };
+    history.pushState(nuova, "");
+    setPagina(nuova);
+  };
+
   useEffect(() => {
+    /** Se l'indirizzo porta un link del kakebo, lo toglie dall'indirizzo e apre lo scontrino. */
+    const segui = (a: Archivio | null) => {
+      const r = leggiLink(location.hash);
+      if (!r) return;
+      history.replaceState(INIZIO, "", location.pathname + location.search);
+      setPagina(INIZIO);
+      if (a) apriDaLink(a, r);
+      else setErrore("Per aprire lo scontrino dal kakebo importa prima i tuoi dati su questo telefono.");
+    };
+    const richiesta = leggiLink(location.hash);
+    history.replaceState(INIZIO, "", richiesta ? location.pathname + location.search + location.hash : undefined);
     leggiSalvato()
-      .then((a) => usa(a ?? archivioDemo(), !a))
+      .then((a) => {
+        salvato.current = a ?? null;
+        usa(a ?? archivioDemo(), !a);
+        segui(a ?? null);
+      })
       .catch(() => usa(archivioDemo(), true));
-    history.replaceState(INIZIO, "");
+    const cambio = () => segui(salvato.current);
+    addEventListener("hashchange", cambio);
     const torna = (e: PopStateEvent) => setPagina((e.state as Pagina | null) ?? INIZIO);
     addEventListener("popstate", torna);
-    return () => removeEventListener("popstate", torna);
+    return () => {
+      removeEventListener("popstate", torna);
+      removeEventListener("hashchange", cambio);
+    };
   }, []);
 
   const vai = (modifiche: Partial<Pagina>) => {
@@ -92,6 +128,7 @@ export function App() {
     try {
       const a = leggiArchivio(await f.text());
       await salva(a);
+      salvato.current = a;
       setErrore(null);
       usa(a, false);
     } catch (err) {
@@ -146,6 +183,11 @@ export function App() {
         <div>
           <h1>Agorà</h1>
           <p class="sotto">{demo ? "Dati di esempio" : `I tuoi dati · ${archivio.scontrini.length} scontrini`}</p>
+          <p class="sotto">
+            <a href={LINK_KAKEBO} target="_blank" rel="noopener">
+              Kakebo ↗
+            </a>
+          </p>
         </div>
         <button type="button" class="bottone" onClick={() => file.current?.click()}>
           Importa
