@@ -20,6 +20,7 @@ Il file **non va messo nel repo**.
 ## Da dove arrivano i dati
 
 1. Gli scontrini (e le etichette dei prodotti pesati) vengono fotografati e trascritti nel foglio "Banca dati spesa alimentare", con tre schede: **Righe** (un articolo per riga), **Prodotti** (anagrafica con reparto e tipologia) e **Scontrini** (testata: data, negozio, totale, pagamenti).
+   Nella scheda Scontrini le colonne **Indirizzo** e **Città** dicono in quale punto vendita si è fatta la spesa.
 2. Le tre schede si scaricano come CSV in una cartella (`Righe.csv`, `Prodotti.csv`, `Scontrini.csv`).
 3. Si genera il file:
 
@@ -34,6 +35,8 @@ Il file **non va messo nel repo**.
 ## Cosa c'è
 
 Tre sezioni, in basso: **Calendario**, **Reparti**, **Confronti**. Il tasto indietro del telefono torna al passo prima.
+
+Ogni **punto vendita** (catena + indirizzo e città) è distinto: due Conad in posti diversi hanno righe, totali e prezzi propri. Il colore è quello della catena; dove serve, accanto al nome compare la città (o la via, se la catena ha due negozi nella stessa città).
 
 **Calendario**
 - Griglia mensile: una riga per supermercato, un quadratino per giorno. Più il colore è pieno, più si è speso quel giorno (fino a 20 €, 50 €, 100 €, oltre).

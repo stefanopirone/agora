@@ -4,7 +4,8 @@
  * Regola dei confronti: si confronta il prezzo PIENO per unità (€/kg, €/l, €/pezzo).
  * Il prezzo pagato (con lo sconto) si mostra accanto, e si segnala quando cambierebbe il vincitore.
  */
-import type { Archivio, Negozio, Prodotto, Reparto, Riga, Scontrino, Unita } from "./tipi.ts";
+import { idSede } from "./sedi.ts";
+import type { Archivio, Prodotto, Reparto, Riga, Scontrino, Unita } from "./tipi.ts";
 
 export const DA_CLASSIFICARE: Reparto = { id: "altro", nome: "Da classificare" };
 
@@ -13,7 +14,10 @@ export interface RigaAnalisi {
   riga: Riga;
   prodotto: Prodotto;
   data: string;
+  /** La catena */
   negozio: string;
+  /** Il punto vendita (catena + indirizzo e città), vedi sedi.ts */
+  sede: string;
   reparto: string;
   /** Quantità totale nell'unità del prodotto (pezzi × quantità per pezzo); null se non si conosce */
   quantita: number | null;
@@ -39,6 +43,7 @@ export function righeAnalisi(a: Archivio): RigaAnalisi[] {
         prodotto,
         data: s.data,
         negozio: s.negozio,
+        sede: idSede(s),
         reparto: prodotto.reparto ?? DA_CLASSIFICARE.id,
         quantita: q ? r.pezzi * q : null,
         pieno: q ? r.prezzoUnitario / q : null,
@@ -86,13 +91,12 @@ export interface SpeseReparti {
   scontiTotale: number;
 }
 
-const filtraNegozio = (negozio: string | null) => (r: { negozio: string }) => !negozio || r.negozio === negozio;
-
-export function speseReparti(a: Archivio, righe: RigaAnalisi[], p: Periodo, negozio: string | null = null): SpeseReparti {
+/** sede: un punto vendita, o null per tutti */
+export function speseReparti(a: Archivio, righe: RigaAnalisi[], p: Periodo, sede: string | null = null): SpeseReparti {
   const prec = periodoPrecedente(p);
   const reparti = [...a.reparti, DA_CLASSIFICARE];
   const mappa = new Map(reparti.map((r) => [r.id, { reparto: r, totale: 0, precedente: 0, articoli: 0 }]));
-  for (const r of righe.filter(filtraNegozio(negozio))) {
+  for (const r of righe.filter((x) => !sede || x.sede === sede)) {
     const v = mappa.get(r.reparto) ?? mappa.get(DA_CLASSIFICARE.id)!;
     if (nelPeriodo(p, r.data)) {
       v.totale += r.riga.pagato;
@@ -105,20 +109,17 @@ export function speseReparti(a: Archivio, righe: RigaAnalisi[], p: Periodo, nego
     .sort((x, y) => y.totale - x.totale || y.precedente - x.precedente);
   const scontiTotale = tondo(
     a.scontrini
-      .filter((s) => nelPeriodo(p, s.data) && (!negozio || s.negozio === negozio))
+      .filter((s) => nelPeriodo(p, s.data) && (!sede || idSede(s) === sede))
       .reduce((t, s) => t + s.scontiTotale.reduce((u, x) => u + x.importo, 0), 0),
   );
   return { voci, totale: tondo(voci.reduce((t, v) => t + v.totale, 0)), scontiTotale };
 }
 
-export function repartoPerNegozio(righe: RigaAnalisi[], p: Periodo, reparto: string, negozi: Negozio[]): { negozio: Negozio; totale: number }[] {
-  return negozi
-    .map((negozio) => ({
-      negozio,
-      totale: tondo(righe.filter((r) => r.reparto === reparto && r.negozio === negozio.id && nelPeriodo(p, r.data)).reduce((t, r) => t + r.riga.pagato, 0)),
-    }))
-    .filter((x) => x.totale > 0)
-    .sort((x, y) => y.totale - x.totale);
+/** Quanto si è speso in un reparto in ogni punto vendita. */
+export function repartoPerSede(righe: RigaAnalisi[], p: Periodo, reparto: string): { sede: string; totale: number }[] {
+  const tot = new Map<string, number>();
+  for (const r of righe) if (r.reparto === reparto && nelPeriodo(p, r.data)) tot.set(r.sede, (tot.get(r.sede) ?? 0) + r.riga.pagato);
+  return [...tot.entries()].map(([sede, t]) => ({ sede, totale: tondo(t) })).sort((x, y) => y.totale - x.totale);
 }
 
 export interface MeseAndamento {
@@ -128,8 +129,8 @@ export interface MeseAndamento {
   totale: number;
 }
 
-/** Spesa mese per mese in un reparto (o in tutti, con reparto null), divisa per supermercato. */
-export function andamento(righe: RigaAnalisi[], reparto: string | null, p: Periodo, negozio: string | null = null): MeseAndamento[] {
+/** Spesa mese per mese in un reparto (o in tutti, con reparto null), divisa per catena; sede filtra un punto vendita. */
+export function andamento(righe: RigaAnalisi[], reparto: string | null, p: Periodo, sede: string | null = null): MeseAndamento[] {
   // Nella vista annuale i 12 mesi dell'anno; in quella mensile gli ultimi 6 mesi fino a quello scelto.
   const mesi: { anno: number; mese: number }[] = [];
   if (p.vista === "anno") for (let m = 1; m <= 12; m++) mesi.push({ anno: p.anno, mese: m });
@@ -142,7 +143,7 @@ export function andamento(righe: RigaAnalisi[], reparto: string | null, p: Perio
     const prefisso = `${anno}-${String(mese).padStart(2, "0")}-`;
     const perNegozio: Record<string, number> = {};
     for (const r of righe) {
-      if (!r.data.startsWith(prefisso) || (reparto && r.reparto !== reparto) || (negozio && r.negozio !== negozio)) continue;
+      if (!r.data.startsWith(prefisso) || (reparto && r.reparto !== reparto) || (sede && r.sede !== sede)) continue;
       perNegozio[r.negozio] = tondo((perNegozio[r.negozio] ?? 0) + r.riga.pagato);
     }
     return { anno, mese, perNegozio, totale: tondo(Object.values(perNegozio).reduce((t, v) => t + v, 0)) };
@@ -155,23 +156,24 @@ export interface VoceProdotto {
   /** Quantità comprata, dove si conosce */
   quantita: number;
   acquisti: number;
-  negozi: string[];
+  /** I punti vendita dove è stato comprato */
+  sedi: string[];
   /** Prezzo medio pagato per unità (sulle righe con quantità nota) */
   medio: number | null;
 }
 
-export function prodottiReparto(righe: RigaAnalisi[], p: Periodo, reparto: string, negozio: string | null = null): VoceProdotto[] {
+export function prodottiReparto(righe: RigaAnalisi[], p: Periodo, reparto: string, sede: string | null = null): VoceProdotto[] {
   const mappa = new Map<string, VoceProdotto & { pagatoNoto: number }>();
   for (const r of righe) {
-    if (r.reparto !== reparto || !nelPeriodo(p, r.data) || (negozio && r.negozio !== negozio)) continue;
-    const v = mappa.get(r.prodotto.id) ?? { prodotto: r.prodotto, totale: 0, quantita: 0, acquisti: 0, negozi: [], medio: null, pagatoNoto: 0 };
+    if (r.reparto !== reparto || !nelPeriodo(p, r.data) || (sede && r.sede !== sede)) continue;
+    const v = mappa.get(r.prodotto.id) ?? { prodotto: r.prodotto, totale: 0, quantita: 0, acquisti: 0, sedi: [], medio: null, pagatoNoto: 0 };
     v.totale += r.riga.pagato;
     v.acquisti += 1;
     if (r.quantita) {
       v.quantita += r.quantita;
       v.pagatoNoto += r.riga.pagato;
     }
-    if (!v.negozi.includes(r.negozio)) v.negozi.push(r.negozio);
+    if (!v.sedi.includes(r.sede)) v.sedi.push(r.sede);
     mappa.set(r.prodotto.id, v);
   }
   return [...mappa.values()]
@@ -188,11 +190,14 @@ export interface Osservazione {
   scontata: boolean;
 }
 
-/** Un prodotto in un supermercato, in un formato: "Gnocchi di patate · Conad · Taddei 800 g". */
+/** Un prodotto in un punto vendita, in un formato: "Gnocchi di patate · Conad Giulianova · Taddei 800 g". */
 export interface Variante {
   chiave: string;
   prodotto: Prodotto;
+  /** La catena, per il colore */
   negozio: string;
+  /** Il punto vendita */
+  sede: string;
   formato: string;
   osservazioni: Osservazione[];
   ultima: Osservazione;
@@ -204,7 +209,8 @@ export interface Confronto {
   prodotto: Prodotto;
   /** Dalla più conveniente a prezzo pieno */
   varianti: Variante[];
-  negozi: number;
+  /** In quanti punti vendita */
+  sedi: number;
   /** Quanto costa in più la variante più cara rispetto alla più economica, a prezzo pieno */
   divario: number | null;
   /** Se con lo sconto vincerebbe un'altra variante */
@@ -226,8 +232,8 @@ function varianti(righe: RigaAnalisi[]): Variante[] {
   for (const r of righe) {
     if (r.pieno === null || r.pagatoUnita === null) continue;
     const formato = formatoVariante(r.riga.marcaFormato);
-    const chiave = `${r.prodotto.id}|${r.negozio}|${formato}`;
-    const v = mappa.get(chiave) ?? { chiave, prodotto: r.prodotto, negozio: r.negozio, formato, osservazioni: [] };
+    const chiave = `${r.prodotto.id}|${r.sede}|${formato}`;
+    const v = mappa.get(chiave) ?? { chiave, prodotto: r.prodotto, negozio: r.negozio, sede: r.sede, formato, osservazioni: [] };
     v.osservazioni.push({ data: r.data, pieno: r.pieno, pagato: r.pagatoUnita, scontata: r.scontata });
     mappa.set(chiave, v);
   }
@@ -248,7 +254,7 @@ function confronta(prodotto: Prodotto, vs: Variante[]): Confronto {
   return {
     prodotto,
     varianti: ordinate,
-    negozi: new Set(vs.map((v) => v.negozio)).size,
+    sedi: new Set(vs.map((v) => v.sede)).size,
     divario: ordinate.length > 1 && primo.ultima.pieno > 0 ? ultimo.ultima.pieno / primo.ultima.pieno - 1 : null,
     vinceConSconto,
   };
@@ -260,7 +266,7 @@ export function elencoConfronti(righe: RigaAnalisi[]): Confronto[] {
   for (const v of varianti(righe)) perProdotto.set(v.prodotto.id, [...(perProdotto.get(v.prodotto.id) ?? []), v]);
   return [...perProdotto.values()]
     .map((vs) => confronta(vs[0]!.prodotto, vs))
-    .sort((x, y) => y.negozi - x.negozi || y.varianti.length - x.varianti.length || (y.divario ?? 0) - (x.divario ?? 0) || x.prodotto.nome.localeCompare(y.prodotto.nome));
+    .sort((x, y) => y.sedi - x.sedi || y.varianti.length - x.varianti.length || (y.divario ?? 0) - (x.divario ?? 0) || x.prodotto.nome.localeCompare(y.prodotto.nome));
 }
 
 export function confrontaProdotto(righe: RigaAnalisi[], prodotto: string): Confronto | null {
@@ -272,27 +278,27 @@ export interface Tipologia {
   nome: string;
   reparto: string;
   prodotti: number;
-  negozi: number;
+  sedi: number;
 }
 
 export function tipologie(righe: RigaAnalisi[]): Tipologia[] {
-  const mappa = new Map<string, { nome: string; reparto: string; prodotti: Set<string>; negozi: Set<string> }>();
+  const mappa = new Map<string, { nome: string; reparto: string; prodotti: Set<string>; sedi: Set<string> }>();
   for (const r of righe) {
     const t = r.prodotto.tipologia;
     if (!t || r.pieno === null) continue;
-    const v = mappa.get(t) ?? { nome: t, reparto: r.reparto, prodotti: new Set(), negozi: new Set() };
+    const v = mappa.get(t) ?? { nome: t, reparto: r.reparto, prodotti: new Set(), sedi: new Set() };
     v.prodotti.add(r.prodotto.id);
-    v.negozi.add(r.negozio);
+    v.sedi.add(r.sede);
     mappa.set(t, v);
   }
   return [...mappa.values()]
-    .map((v) => ({ nome: v.nome, reparto: v.reparto, prodotti: v.prodotti.size, negozi: v.negozi.size }))
-    .sort((x, y) => y.prodotti - x.prodotti || y.negozi - x.negozi || x.nome.localeCompare(y.nome));
+    .map((v) => ({ nome: v.nome, reparto: v.reparto, prodotti: v.prodotti.size, sedi: v.sedi.size }))
+    .sort((x, y) => y.prodotti - x.prodotti || y.sedi - x.sedi || x.nome.localeCompare(y.nome));
 }
 
 /** Una tipologia (le birre): tutte le varianti, divise per unità di confronto, dalla più conveniente a prezzo pieno. */
-export function confrontaTipologia(righe: RigaAnalisi[], tipologia: string, negozio: string | null = null): { unita: Unita; confronto: Confronto }[] {
-  const vs = varianti(righe.filter((r) => r.prodotto.tipologia === tipologia && (!negozio || r.negozio === negozio)));
+export function confrontaTipologia(righe: RigaAnalisi[], tipologia: string, sede: string | null = null): { unita: Unita; confronto: Confronto }[] {
+  const vs = varianti(righe.filter((r) => r.prodotto.tipologia === tipologia && (!sede || r.sede === sede)));
   const perUnita = new Map<Unita, Variante[]>();
   for (const v of vs) perUnita.set(v.prodotto.unita, [...(perUnita.get(v.prodotto.unita) ?? []), v]);
   return [...perUnita.entries()].map(([unita, gruppo]) => ({

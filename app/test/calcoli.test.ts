@@ -32,9 +32,9 @@ const archivio: Archivio = {
 describe("griglia", () => {
   it("mensile: un quadratino per giorno, importi sommati nello stesso giorno", () => {
     const righe = grigliaMese(archivio, 2026, 12);
-    expect(righe.map((r) => r.negozio.id)).toEqual(["conad", "lidl", "oasi", "tigre", "eurospin", "coop"]);
+    expect(righe.map((r) => r.sede.id)).toEqual(["conad", "lidl", "oasi", "tigre", "eurospin", "coop"]);
     expect(righe[0]!.celle).toHaveLength(31);
-    const oasi = righe.find((r) => r.negozio.id === "oasi")!;
+    const oasi = righe.find((r) => r.sede.id === "oasi")!;
     expect(oasi.celle[4]).toMatchObject({ importo: 124 });
     expect(oasi.celle[4]!.scontrini).toHaveLength(2);
     expect(grigliaMese(archivio, 2027, 2)[0]!.celle).toHaveLength(28);
@@ -43,8 +43,8 @@ describe("griglia", () => {
   it("annuale: un quadratino per mese", () => {
     const righe = grigliaAnno(archivio, 2026);
     expect(righe[0]!.celle).toHaveLength(12);
-    expect(righe.find((r) => r.negozio.id === "oasi")!.celle[11]!.scontrini).toHaveLength(2);
-    expect(righe.find((r) => r.negozio.id === "coop")!.celle[10]!.importo).toBe(12);
+    expect(righe.find((r) => r.sede.id === "oasi")!.celle[11]!.scontrini).toHaveLength(2);
+    expect(righe.find((r) => r.sede.id === "coop")!.celle[10]!.importo).toBe(12);
   });
 
   it("intensità: importo nel mese, numero di spese nell'anno", () => {
@@ -55,7 +55,7 @@ describe("griglia", () => {
   it("riepilogo del mese, buoni pasto compresi", () => {
     const r = riepiloga(grigliaMese(archivio, 2026, 12));
     expect(r).toMatchObject({ totale: 222.7, spese: 4, buoniPasto: 96 });
-    expect(r.perNegozio.map((x) => x.negozio.id)).toEqual(["oasi", "lidl", "conad"]);
+    expect(r.perSede.map((x) => x.sede.id)).toEqual(["oasi", "lidl", "conad"]);
   });
 
   it("parte dal mese dell'ultimo scontrino e si sposta tra gli anni", () => {

@@ -1,13 +1,14 @@
-import { NEGOZI, type Archivio, type Negozio, type Scontrino } from "./tipi.ts";
+import { idSede, sediDa, type Sede } from "./sedi.ts";
+import type { Archivio, Scontrino } from "./tipi.ts";
 
 export interface Cella {
   importo: number;
   scontrini: Scontrino[];
 }
 
-/** Una riga della griglia: un negozio e le sue celle (giorni del mese o mesi dell'anno), indice 0 = primo. */
+/** Una riga della griglia: un punto vendita e le sue celle (giorni del mese o mesi dell'anno), indice 0 = primo. */
 export interface RigaGriglia {
-  negozio: Negozio;
+  sede: Sede;
   celle: Cella[];
 }
 
@@ -15,47 +16,29 @@ const tondo = (n: number) => Math.round(n * 100) / 100;
 
 export const giorniNelMese = (anno: number, mese: number) => new Date(anno, mese, 0).getDate();
 
-/** I negozi abituali, sempre, e dopo quelli che compaiono negli scontrini. */
-export function negoziInGriglia(a: Archivio): Negozio[] {
-  const elenco = [...NEGOZI];
-  for (const s of a.scontrini) {
-    if (elenco.some((n) => n.id === s.negozio)) continue;
-    elenco.push(a.negozi.find((n) => n.id === s.negozio) ?? { id: s.negozio, nome: s.negozio });
-  }
-  return elenco;
-}
-
 const vuote = (n: number): Cella[] => Array.from({ length: n }, () => ({ importo: 0, scontrini: [] }));
 
-/** Vista mensile: per ogni negozio, un quadratino per giorno. mese da 1 a 12. */
-export function grigliaMese(a: Archivio, anno: number, mese: number): RigaGriglia[] {
-  const prefisso = `${anno}-${String(mese).padStart(2, "0")}-`;
-  const n = giorniNelMese(anno, mese);
-  return negoziInGriglia(a).map((negozio) => {
-    const celle = vuote(n);
-    for (const s of a.scontrini) {
-      if (s.negozio !== negozio.id || !s.data.startsWith(prefisso)) continue;
-      const c = celle[Number(s.data.slice(8, 10)) - 1]!;
-      c.importo = tondo(c.importo + s.totale);
-      c.scontrini.push(s);
-    }
-    return { negozio, celle };
-  });
+function griglia(a: Archivio, prefisso: string, celle: number, indice: (data: string) => number): RigaGriglia[] {
+  const righe = sediDa(a).map((sede) => ({ sede, celle: vuote(celle) }));
+  const perId = new Map(righe.map((r) => [r.sede.id, r]));
+  for (const s of a.scontrini) {
+    if (!s.data.startsWith(prefisso)) continue;
+    const c = perId.get(idSede(s))?.celle[indice(s.data)];
+    if (!c) continue;
+    c.importo = tondo(c.importo + s.totale);
+    c.scontrini.push(s);
+  }
+  return righe;
 }
 
-/** Vista annuale: per ogni negozio, un quadratino per mese. */
+/** Vista mensile: per ogni punto vendita, un quadratino per giorno. mese da 1 a 12. */
+export function grigliaMese(a: Archivio, anno: number, mese: number): RigaGriglia[] {
+  return griglia(a, `${anno}-${String(mese).padStart(2, "0")}-`, giorniNelMese(anno, mese), (d) => Number(d.slice(8, 10)) - 1);
+}
+
+/** Vista annuale: per ogni punto vendita, un quadratino per mese. */
 export function grigliaAnno(a: Archivio, anno: number): RigaGriglia[] {
-  const prefisso = `${anno}-`;
-  return negoziInGriglia(a).map((negozio) => {
-    const celle = vuote(12);
-    for (const s of a.scontrini) {
-      if (s.negozio !== negozio.id || !s.data.startsWith(prefisso)) continue;
-      const c = celle[Number(s.data.slice(5, 7)) - 1]!;
-      c.importo = tondo(c.importo + s.totale);
-      c.scontrini.push(s);
-    }
-    return { negozio, celle };
-  });
+  return griglia(a, `${anno}-`, 12, (d) => Number(d.slice(5, 7)) - 1);
 }
 
 /** Soglie fisse, così i mesi si confrontano tra loro e la legenda si legge: fino a 20 €, 50 €, 100 €, oltre. */
@@ -78,23 +61,23 @@ export interface Riepilogo {
   totale: number;
   spese: number;
   buoniPasto: number;
-  perNegozio: { negozio: Negozio; totale: number; spese: number }[];
+  perSede: { sede: Sede; totale: number; spese: number }[];
 }
 
 export function riepiloga(righe: RigaGriglia[]): Riepilogo {
-  const perNegozio = righe
+  const perSede = righe
     .map((r) => {
       const scontrini = r.celle.flatMap((c) => c.scontrini);
-      return { negozio: r.negozio, totale: tondo(scontrini.reduce((a, s) => a + s.totale, 0)), spese: scontrini.length };
+      return { sede: r.sede, totale: tondo(scontrini.reduce((a, s) => a + s.totale, 0)), spese: scontrini.length };
     })
     .filter((x) => x.spese > 0)
     .sort((x, y) => y.totale - x.totale);
   const tutti = righe.flatMap((r) => r.celle.flatMap((c) => c.scontrini));
   return {
-    totale: tondo(perNegozio.reduce((a, x) => a + x.totale, 0)),
+    totale: tondo(perSede.reduce((a, x) => a + x.totale, 0)),
     spese: tutti.length,
     buoniPasto: tondo(tutti.reduce((a, s) => a + s.pagamenti.filter((p) => p.buoniPasto).reduce((b, p) => b + p.importo, 0), 0)),
-    perNegozio,
+    perSede,
   };
 }
 

@@ -54,6 +54,19 @@ const CATALOGO: Voce[] = [
   ["Detersivo piatti", "casalinghi", "Detersivi", "l", "1 l", 1, 1.99],
 ];
 
+/** Indirizzi inventati: Conad in due paesi, per mostrare i punti vendita. */
+const SEDI: Record<string, [string, string, number][]> = {
+  // indirizzo, città, quanto è più caro questo punto vendita
+  conad: [
+    ["Via dei Tigli 12", "Pinara", 1],
+    ["Piazza Grande 3", "Valfonda", 1.04],
+  ],
+  lidl: [["Via del Lavoro 8", "Pinara", 1]],
+  oasi: [["Viale Adriatico 140", "Pinara", 1]],
+  tigre: [["Corso Garibaldi 21", "Pinara", 1]],
+  eurospin: [["Via delle Industrie 2", "Valfonda", 1]],
+};
+
 /** Quanto è caro un supermercato rispetto alla media. */
 const LISTINO: Record<string, number> = { lidl: 0.9, eurospin: 0.87, conad: 1.06, oasi: 1, tigre: 1.04 };
 
@@ -92,6 +105,7 @@ export function archivioDemo(oggi = new Date()): Archivio {
       const [negozio, , [min, max]] = PESI.find(([, p]) => (r -= p) < 0) ?? PESI[0]!;
       if (già.has(negozio)) continue;
       già.add(negozio);
+      const [indirizzo, citta, ricarico] = SEDI[negozio]!.length > 1 && caso() < 0.3 ? SEDI[negozio]![1]! : SEDI[negozio]![0]!;
       const presi = new Set<number>();
       const articoli = min + Math.floor(caso() * (max - min + 1));
       const righe: Riga[] = [];
@@ -103,7 +117,7 @@ export function archivioDemo(oggi = new Date()): Archivio {
         const p = prodotti[i]!;
         const sfuso = Array.isArray(quantita);
         const q = sfuso ? Math.round((quantita[0] + caso() * (quantita[1] - quantita[0])) * 1000) / 1000 : quantita;
-        const unitario = tondo(prezzo * LISTINO[negozio]! * scarto.get(`${negozio}|${p.id}`)! * rincaro * q);
+        const unitario = tondo(prezzo * LISTINO[negozio]! * ricarico * scarto.get(`${negozio}|${p.id}`)! * rincaro * q);
         const pezzi = !sfuso && caso() < 0.25 ? 2 : 1;
         const sconto = caso() < 0.1 ? tondo(unitario * pezzi * 0.3) : 0;
         righe.push({
@@ -123,6 +137,8 @@ export function archivioDemo(oggi = new Date()): Archivio {
         data: iso(d),
         ora: `${String(9 + Math.floor(caso() * 10)).padStart(2, "0")}:${String(Math.floor(caso() * 60)).padStart(2, "0")}`,
         negozio,
+        indirizzo,
+        citta,
         totale,
         pagamenti: [
           ...(buoni ? [{ metodo: "Buoni pasto", importo: buoni, buoniPasto: true }] : []),

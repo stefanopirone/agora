@@ -9,6 +9,7 @@ import { coloreNegozio } from "./grafici.tsx";
 import { Griglia, type Selezione, type Vista } from "./griglia.tsx";
 import { FileNonValido, leggiArchivio } from "./importa.ts";
 import { Reparti } from "./reparti.tsx";
+import { idSede, nomi as nomiDa, type Nomi } from "./sedi.ts";
 import type { Archivio, Scontrino } from "./tipi.ts";
 
 const LINK_FORMATO = "https://github.com/stefanopirone/agora/blob/main/FORMATO.md";
@@ -34,7 +35,7 @@ export function App() {
   const [periodo, setPeriodo] = useState({ anno: 0, mese: 0 });
   const [verso, setVerso] = useState(0);
   const [selezione, setSelezione] = useState<Selezione | null>(null);
-  const [negozio, setNegozio] = useState<string | null>(null);
+  const [sede, setSede] = useState<string | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -70,8 +71,9 @@ export function App() {
   }, [archivio, vista, periodo]);
   const riepilogo = useMemo(() => riepiloga(righeGriglia), [righeGriglia]);
   const analisi = useMemo(() => (archivio ? righeAnalisi(archivio) : []), [archivio]);
+  const nomi = useMemo(() => (archivio ? nomiDa(archivio) : null), [archivio]);
 
-  if (!archivio) return <main class="app" />;
+  if (!archivio || !nomi) return <main class="app" />;
 
   const sposta = (di: number) => {
     setVerso(di);
@@ -101,7 +103,6 @@ export function App() {
   };
 
   const titolo = vista === "mese" ? `${maiuscola(MESI[periodo.mese - 1]!)} ${periodo.anno}` : String(periodo.anno);
-  const nomeNegozio = (id: string) => archivio.negozi.find((n) => n.id === id)?.nome ?? id;
   const p = { vista, anno: periodo.anno, mese: periodo.mese };
 
   const comandi = (
@@ -173,8 +174,9 @@ export function App() {
               verso={verso}
               onSeleziona={setSelezione}
               onSposta={sposta}
+              luogo={nomi.luogo}
             />
-            {selezione && <DettaglioCella righe={righeGriglia} selezione={selezione} vista={vista} anno={periodo.anno} nomeNegozio={nomeNegozio} />}
+            {selezione && <DettaglioCella righe={righeGriglia} selezione={selezione} vista={vista} anno={periodo.anno} nomi={nomi} />}
           </section>
 
           <section class="carta">
@@ -188,15 +190,15 @@ export function App() {
                 </p>
                 {riepilogo.buoniPasto > 0 && <p class="nota">di cui {euro(riepilogo.buoniPasto)} in buoni pasto</p>}
                 <ul class="barre">
-                  {riepilogo.perNegozio.map((x) => (
-                    <li key={x.negozio.id} style={{ "--c": coloreNegozio(x.negozio.id) }}>
+                  {riepilogo.perSede.map((x) => (
+                    <li key={x.sede.id} style={{ "--c": coloreNegozio(x.sede.negozio) }}>
                       <div class="riga-barra">
-                        <span class="nome">{x.negozio.nome}</span>
+                        <span class="nome">{nomi.breve(x.sede.id)}</span>
                         <span class="barra">
                           <i style={{ width: `${(x.totale / riepilogo.totale) * 100}%` }} />
                         </span>
                         <span class="importo">{euro(x.totale)}</span>
-                        <span class="conto">{spese(x.spese)}</span>
+                        <span class="conto">{[spese(x.spese), nomi.indirizzo(x.sede.id)].filter(Boolean).join(" · ")}</span>
                       </div>
                     </li>
                   ))}
@@ -210,7 +212,7 @@ export function App() {
               <h2>Scontrini</h2>
               <ElencoScontrini
                 scontrini={righeGriglia.flatMap((r) => r.celle.flatMap((c) => c.scontrini)).sort((a, b) => (b.data + (b.ora ?? "")).localeCompare(a.data + (a.ora ?? "")))}
-                nomeNegozio={nomeNegozio}
+                nomi={nomi}
                 conData
               />
             </section>
@@ -239,9 +241,10 @@ export function App() {
           <Reparti
             archivio={archivio}
             righe={analisi}
+            nomi={nomi}
             periodo={p}
-            negozio={negozio}
-            onNegozio={setNegozio}
+            sede={sede}
+            onSede={setSede}
             reparto={pagina.reparto}
             onReparto={(id) => vai({ reparto: id })}
             onProdotto={(id) => vai({ sezione: "confronti", prodotto: id, tipologia: null })}
@@ -255,6 +258,7 @@ export function App() {
         <Confronti
           archivio={archivio}
           righe={analisi}
+          nomi={nomi}
           modo={pagina.modo}
           onModo={(m) => {
             const nuova = { ...pagina, modo: m };
@@ -311,20 +315,20 @@ export function App() {
   );
 }
 
-function DettaglioCella({ righe, selezione, vista, anno, nomeNegozio }: { righe: RigaGriglia[]; selezione: Selezione; vista: Vista; anno: number; nomeNegozio: (id: string) => string }) {
-  const scelti = righe.find((r) => r.negozio.id === selezione.negozio)?.celle[selezione.indice]?.scontrini ?? [];
+function DettaglioCella({ righe, selezione, vista, anno, nomi }: { righe: RigaGriglia[]; selezione: Selezione; vista: Vista; anno: number; nomi: Nomi }) {
+  const scelti = righe.find((r) => r.sede.id === selezione.sede)?.celle[selezione.indice]?.scontrini ?? [];
   if (!scelti.length) return null;
   return (
     <div class="dettaglio">
       <h3>
-        {nomeNegozio(selezione.negozio)} · {vista === "mese" ? giornoEsteso(scelti[0]!.data) : `${MESI[selezione.indice]} ${anno}`}
+        {nomi.breve(selezione.sede)} · {vista === "mese" ? giornoEsteso(scelti[0]!.data) : `${MESI[selezione.indice]} ${anno}`}
       </h3>
-      <ElencoScontrini scontrini={scelti} nomeNegozio={nomeNegozio} />
+      <ElencoScontrini scontrini={scelti} nomi={nomi} />
     </div>
   );
 }
 
-function ElencoScontrini({ scontrini, nomeNegozio, conData }: { scontrini: Scontrino[]; nomeNegozio: (id: string) => string; conData?: boolean }) {
+function ElencoScontrini({ scontrini, nomi, conData }: { scontrini: Scontrino[]; nomi: Nomi; conData?: boolean }) {
   return (
     <ul class="scontrini">
       {scontrini.map((s) => {
@@ -333,11 +337,12 @@ function ElencoScontrini({ scontrini, nomeNegozio, conData }: { scontrini: Scont
           <li key={s.id} style={{ "--c": coloreNegozio(s.negozio) }}>
             <span class="pallino" />
             <span class="chi">
-              <strong>{nomeNegozio(s.negozio)}</strong>
+              <strong>{nomi.breve(idSede(s))}</strong>
               <small>
                 {conData ? `${giornoEsteso(s.data)}${s.ora ? `, ${s.ora}` : ""}` : (s.ora ?? "")}
                 {s.righe.length ? ` · ${s.righe.length} righe` : ""}
               </small>
+              {nomi.indirizzo(idSede(s)) && <small>{nomi.indirizzo(idSede(s))}</small>}
             </span>
             <span class="quanto">
               <strong>{euro(s.totale)}</strong>
@@ -353,7 +358,7 @@ function ElencoScontrini({ scontrini, nomeNegozio, conData }: { scontrini: Scont
 /** Vista annuale: un mese per riga, con la spesa divisa per supermercato. Toccando un mese si apre. */
 function ElencoMesi({ righe, onApri }: { righe: RigaGriglia[]; onApri: (mese: number) => void }) {
   const mesi = MESI.map((nome, i) => {
-    const parti = righe.map((r) => ({ id: r.negozio.id, importo: r.celle[i]?.importo ?? 0, spese: r.celle[i]?.scontrini.length ?? 0 }));
+    const parti = righe.map((r) => ({ id: r.sede.id, catena: r.sede.negozio, importo: r.celle[i]?.importo ?? 0, spese: r.celle[i]?.scontrini.length ?? 0 }));
     return { nome, mese: i + 1, parti, totale: parti.reduce((a, p) => a + p.importo, 0), spese: parti.reduce((a, p) => a + p.spese, 0) };
   });
   const massimo = Math.max(...mesi.map((m) => m.totale), 1);
@@ -373,7 +378,7 @@ function ElencoMesi({ righe, onApri }: { righe: RigaGriglia[]; onApri: (mese: nu
                 {m.parti
                   .filter((p) => p.importo > 0)
                   .map((p) => (
-                    <i key={p.id} style={{ width: `${(p.importo / m.totale) * 100}%`, "--c": coloreNegozio(p.id) }} />
+                    <i key={p.id} style={{ width: `${(p.importo / m.totale) * 100}%`, "--c": coloreNegozio(p.catena) }} />
                   ))}
               </span>
               <span class="importo">{euro(m.totale)}</span>

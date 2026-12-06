@@ -28,6 +28,8 @@ Il file si genera dal foglio dati con `npm run dal-foglio` (vedi il [README](REA
       "ora": "10:15",
       "negozio": "oasi",
       "puntoVendita": "Oasi",
+      "indirizzo": "Via Roma 1",
+      "citta": "Paese",
       "documento": "1234-0001",
       "totale": 120.5,
       "risparmio": 9.8,
@@ -88,7 +90,8 @@ Il file si genera dal foglio dati con `npm run dal-foglio` (vedi il [README](REA
 | `negozio` | id di un negozio | obbligatorio |
 | `totale` | numero | obbligatorio: il totale complessivo, sconti compresi |
 | `ora` | `"HH:MM"` | facoltativo |
-| `puntoVendita`, `documento` | testo | facoltativi |
+| `puntoVendita`, `documento` | testo | facoltativi: il nome del negozio com'è sullo scontrino, il numero del documento |
+| `indirizzo`, `citta` | testo | facoltativi: distinguono i **punti vendita** della stessa catena (due Conad in posti diversi sono due punti vendita, con prezzi propri). Senza, lo scontrino vale per la catena |
 | `risparmio` | numero | facoltativo: il "hai risparmiato" stampato sullo scontrino |
 | `articoli` | numero | facoltativo: gli articoli secondo lo scontrino |
 | `nelKakebo` | vero/falso | facoltativo: se la spesa è già registrata nel kakebo |

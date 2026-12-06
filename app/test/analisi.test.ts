@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { andamento, confrontaProdotto, formatoVariante, confrontaTipologia, elencoConfronti, prodottiReparto, repartoPerNegozio, righeAnalisi, speseReparti, tipologie } from "../src/analisi.ts";
+import { andamento, confrontaProdotto, formatoVariante, confrontaTipologia, elencoConfronti, prodottiReparto, repartoPerSede, righeAnalisi, speseReparti, tipologie } from "../src/analisi.ts";
 import { archivioDemo } from "../src/demo.ts";
 import { FORMATO, NEGOZI, REPARTI, type Archivio, type Riga, type Scontrino } from "../src/tipi.ts";
 
@@ -58,7 +58,7 @@ describe("reparti", () => {
   });
 
   it("dove si compra un reparto, mese per mese e prodotto per prodotto", () => {
-    expect(repartoPerNegozio(righe, dicembre, "carne", NEGOZI).map((x) => [x.negozio.id, x.totale])).toEqual([
+    expect(repartoPerSede(righe, dicembre, "carne").map((x) => [x.sede, x.totale])).toEqual([
       ["lidl", 4],
       ["oasi", 3],
     ]);
@@ -68,7 +68,7 @@ describe("reparti", () => {
     expect(mesi.at(-1)!.perNegozio).toEqual({ conad: 1.4, oasi: 1.8 });
     const gnocchi = prodottiReparto(righe, dicembre, "banco").find((p) => p.prodotto.id === "gnocchi")!;
     // 9 € in tutto, ma il prezzo medio si calcola solo sui 1,3 kg di cui si conosce il peso
-    expect(gnocchi).toMatchObject({ totale: 9, acquisti: 3, negozi: ["conad", "lidl"] });
+    expect(gnocchi).toMatchObject({ totale: 9, acquisti: 3, sedi: ["conad", "lidl"] });
     expect(gnocchi.quantita).toBeCloseTo(1.3);
     expect(gnocchi.medio).toBeCloseTo(7 / 1.3);
   });
@@ -110,11 +110,11 @@ describe("confronti", () => {
   it("formati diversi nello stesso supermercato sono varianti distinte", () => {
     const c = confrontaProdotto(righe, "gnocchi")!;
     expect(c.varianti.map((v) => v.formato)).toEqual(["800 g", "500 g"]);
-    expect(elencoConfronti(righe)[0]!.negozi).toBe(2);
+    expect(elencoConfronti(righe)[0]!.sedi).toBe(2);
   });
 
   it("per tipologia: prodotti diversi della stessa famiglia, anche filtrando un supermercato", () => {
-    expect(tipologie(righe).find((t) => t.nome === "Birra")).toMatchObject({ prodotti: 2, negozi: 2 });
+    expect(tipologie(righe).find((t) => t.nome === "Birra")).toMatchObject({ prodotti: 2, sedi: 2 });
     const [birre] = confrontaTipologia(righe, "Birra");
     expect(birre!.unita).toBe("l");
     expect(birre!.confronto.varianti.map((v) => v.prodotto.id)).toEqual(["birra-a", "birra-b"]);
@@ -125,7 +125,7 @@ describe("confronti", () => {
     const demo = archivioDemo(new Date(2026, 11, 5));
     const r = righeAnalisi(demo);
     expect(speseReparti(demo, r, { vista: "anno", anno: 2026, mese: 12 }).voci.length).toBeGreaterThanOrEqual(8);
-    expect(elencoConfronti(r).filter((c) => c.negozi > 1).length).toBeGreaterThan(10);
+    expect(elencoConfronti(r).filter((c) => c.sedi > 1).length).toBeGreaterThan(10);
     for (const s of demo.scontrini) expect(s.righe.reduce((t, x) => t + x.pagato, 0)).toBeCloseTo(s.totale, 2);
   });
 });

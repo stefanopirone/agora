@@ -1,15 +1,18 @@
 import { useMemo } from "preact/hooks";
-import { andamento, DA_CLASSIFICARE, periodoPrecedente, prodottiReparto, repartoPerNegozio, speseReparti, variazione, type Periodo, type RigaAnalisi } from "./analisi.ts";
+import { andamento, DA_CLASSIFICARE, periodoPrecedente, prodottiReparto, repartoPerSede, speseReparti, variazione, type Periodo, type RigaAnalisi } from "./analisi.ts";
 import { euro, maiuscola, MESI, MESI_INIZIALI, percento, prezzoUnita, quantita, quota } from "./formato.ts";
 import { Barre, ColonneImpilate, coloreNegozio, type Colonna } from "./grafici.tsx";
-import type { Archivio, Negozio } from "./tipi.ts";
+import type { Nomi } from "./sedi.ts";
+import type { Archivio } from "./tipi.ts";
 
 interface Props {
   archivio: Archivio;
   righe: RigaAnalisi[];
+  nomi: Nomi;
   periodo: Periodo;
-  negozio: string | null;
-  onNegozio: (id: string | null) => void;
+  /** Punto vendita scelto nel filtro, o null per tutti */
+  sede: string | null;
+  onSede: (id: string | null) => void;
   reparto: string | null;
   onReparto: (id: string) => void;
   onProdotto: (id: string) => void;
@@ -29,39 +32,46 @@ export function confrontoPeriodo(ora: number, prima: number, p: Periodo): string
   return `${v > 0 ? "▲" : "▼"} ${percento(v)} rispetto a ${rispetto}`;
 }
 
-export function negoziConDati(a: Archivio, righe: RigaAnalisi[]): Negozio[] {
-  const ids = new Set(righe.map((r) => r.negozio));
-  return a.negozi.filter((n) => ids.has(n.id));
+/** I punti vendita che compaiono nelle righe, nell'ordine delle sedi. */
+export function sediConDati(nomi: Nomi, righe: { sede: string }[]): string[] {
+  const ids = new Set(righe.map((r) => r.sede));
+  return nomi.sedi.filter((s) => ids.has(s.id)).map((s) => s.id);
 }
 
-export function FiltroNegozi({ negozi, scelto, onScegli }: { negozi: Negozio[]; scelto: string | null; onScegli: (id: string | null) => void }) {
-  if (negozi.length < 2) return null;
+export function FiltroSedi({ sedi, nomi, scelta, onScegli }: { sedi: string[]; nomi: Nomi; scelta: string | null; onScegli: (id: string | null) => void }) {
+  if (sedi.length < 2) return null;
   return (
-    <div class="chips" role="group" aria-label="Supermercato">
-      <button type="button" class={scelto === null ? "attivo" : ""} onClick={() => onScegli(null)}>
+    <div class="chips" role="group" aria-label="Punto vendita">
+      <button type="button" class={scelta === null ? "attivo" : ""} onClick={() => onScegli(null)}>
         Tutti
       </button>
-      {negozi.map((n) => (
-        <button key={n.id} type="button" class={scelto === n.id ? "attivo" : ""} style={{ "--c": coloreNegozio(n.id) }} onClick={() => onScegli(scelto === n.id ? null : n.id)}>
+      {sedi.map((id) => (
+        <button key={id} type="button" class={scelta === id ? "attivo" : ""} style={{ "--c": coloreNegozio(nomi.catena(id)) }} title={nomi.indirizzo(id) ?? undefined} onClick={() => onScegli(scelta === id ? null : id)}>
           <i />
-          {n.nome}
+          {nomi.breve(id)}
         </button>
       ))}
     </div>
   );
 }
 
-function colonneAndamento(righe: RigaAnalisi[], reparto: string | null, p: Periodo, negozio: string | null, negozi: Negozio[]): Colonna[] {
-  return andamento(righe, reparto, p, negozio).map((m) => ({
-    etichetta: p.vista === "anno" ? MESI_INIZIALI[m.mese - 1]! : MESI[m.mese - 1]!.slice(0, 3),
-    titolo: `${maiuscola(MESI[m.mese - 1]!)} ${m.anno}`,
-    parti: negozi.map((n) => ({ id: n.id, nome: n.nome, valore: m.perNegozio[n.id] ?? 0 })),
-  }));
+/** Andamento: le colonne sono divise per catena (un colore per catena). */
+function colonneAndamento(righe: RigaAnalisi[], reparto: string | null, p: Periodo, sede: string | null, archivio: Archivio): { colonne: Colonna[]; legenda: { id: string; nome: string }[] } {
+  const mesi = andamento(righe, reparto, p, sede);
+  const catene = archivio.negozi.filter((n) => mesi.some((m) => (m.perNegozio[n.id] ?? 0) > 0));
+  return {
+    legenda: catene,
+    colonne: mesi.map((m) => ({
+      etichetta: p.vista === "anno" ? MESI_INIZIALI[m.mese - 1]! : MESI[m.mese - 1]!.slice(0, 3),
+      titolo: `${maiuscola(MESI[m.mese - 1]!)} ${m.anno}`,
+      parti: catene.map((n) => ({ id: n.id, nome: n.nome, valore: m.perNegozio[n.id] ?? 0 })),
+    })),
+  };
 }
 
 export function Reparti(props: Props) {
-  const { archivio, righe, periodo, negozio, reparto } = props;
-  const negozi = useMemo(() => negoziConDati(archivio, righe), [archivio, righe]);
+  const { archivio, righe, nomi, periodo, sede, reparto } = props;
+  const sedi = useMemo(() => sediConDati(nomi, righe), [nomi, righe]);
 
   if (!righe.length)
     return (
@@ -70,19 +80,23 @@ export function Reparti(props: Props) {
       </section>
     );
 
-  if (reparto) return <DettaglioReparto {...props} negozi={negozi} />;
+  if (reparto) return <DettaglioReparto {...props} sedi={sedi} />;
 
-  const spese = speseReparti(archivio, righe, periodo, negozio);
+  const spese = speseReparti(archivio, righe, periodo, sede);
   const precedente = spese.voci.reduce((t, v) => t + v.precedente, 0);
   // Se nel periodo prima non c'è niente, lo si dice una volta sola in alto.
   const confrontaRighe = precedente > 0;
+  const andam = colonneAndamento(righe, null, periodo, sede, archivio);
   return (
     <>
-      <FiltroNegozi negozi={negozi} scelto={negozio} onScegli={props.onNegozio} />
+      <FiltroSedi sedi={sedi} nomi={nomi} scelta={sede} onScegli={props.onSede} />
       <section class="carta">
-        <h2>Spesa per reparto · {etichettaPeriodo(periodo)}</h2>
+        <h2>
+          Spesa per reparto · {etichettaPeriodo(periodo)}
+          {sede ? ` · ${nomi.breve(sede)}` : ""}
+        </h2>
         {spese.totale === 0 ? (
-          <p class="vuoto">Nessun prodotto in questo periodo{negozio ? " in questo supermercato" : ""}.</p>
+          <p class="vuoto">Nessun prodotto in questo periodo{sede ? " in questo punto vendita" : ""}.</p>
         ) : (
           <>
             <p class="cifra">{euro(spese.totale)}</p>
@@ -105,46 +119,48 @@ export function Reparti(props: Props) {
       </section>
       <section class="carta">
         <h2>Andamento</h2>
-        <ColonneImpilate colonne={colonneAndamento(righe, null, periodo, negozio, negozi)} legenda={negozio ? negozi.filter((n) => n.id === negozio) : negozi} />
+        <ColonneImpilate colonne={andam.colonne} legenda={andam.legenda} />
       </section>
     </>
   );
 }
 
-function DettaglioReparto({ archivio, righe, periodo, negozio, reparto, negozi, onNegozio, onProdotto, onTipologia, onIndietro }: Props & { negozi: Negozio[] }) {
+function DettaglioReparto({ archivio, righe, nomi, periodo, sede, reparto, sedi, onSede, onProdotto, onTipologia, onIndietro }: Props & { sedi: string[] }) {
   const id = reparto!;
   const info = [...archivio.reparti, DA_CLASSIFICARE].find((r) => r.id === id) ?? { id, nome: id };
-  const spese = speseReparti(archivio, righe, periodo, negozio).voci.find((v) => v.reparto.id === id);
-  const dove = repartoPerNegozio(righe, periodo, id, negozi);
+  const spese = speseReparti(archivio, righe, periodo, sede).voci.find((v) => v.reparto.id === id);
+  const dove = repartoPerSede(righe, periodo, id);
   const totaleDove = dove.reduce((t, d) => t + d.totale, 0);
-  const prodotti = prodottiReparto(righe, periodo, id, negozio);
+  const prodotti = prodottiReparto(righe, periodo, id, sede);
   const tipologie = [...new Set(righe.filter((r) => r.reparto === id && r.prodotto.tipologia).map((r) => r.prodotto.tipologia!))].sort();
+  const andam = colonneAndamento(righe, id, periodo, sede, archivio);
 
   return (
     <>
       <button type="button" class="indietro" onClick={onIndietro}>
         ‹ Reparti
       </button>
-      <FiltroNegozi negozi={negozi} scelto={negozio} onScegli={onNegozio} />
+      <FiltroSedi sedi={sedi} nomi={nomi} scelta={sede} onScegli={onSede} />
       <section class="carta">
         <h2>
           {info.nome} · {etichettaPeriodo(periodo)}
+          {sede ? ` · ${nomi.breve(sede)}` : ""}
         </h2>
         <p class="cifra">{euro(spese?.totale ?? 0)}</p>
         <p class="nota">{confrontoPeriodo(spese?.totale ?? 0, spese?.precedente ?? 0, periodo)}</p>
       </section>
 
-      {!negozio && dove.length > 0 && (
+      {!sede && dove.length > 0 && (
         <section class="carta">
           <h2>Dove l'hai comprato</h2>
           <Barre
             voci={dove.map((d) => ({
-              chiave: d.negozio.id,
-              nome: d.negozio.nome,
+              chiave: d.sede,
+              nome: nomi.breve(d.sede),
               valore: d.totale,
               testo: euro(d.totale),
-              sotto: `${quota(d.totale / totaleDove)} del reparto`,
-              colore: coloreNegozio(d.negozio.id),
+              sotto: [`${quota(d.totale / totaleDove)} del reparto`, nomi.indirizzo(d.sede) ?? ""].filter(Boolean).join(" · "),
+              colore: coloreNegozio(nomi.catena(d.sede)),
             }))}
           />
         </section>
@@ -152,7 +168,7 @@ function DettaglioReparto({ archivio, righe, periodo, negozio, reparto, negozi, 
 
       <section class="carta">
         <h2>Andamento</h2>
-        <ColonneImpilate colonne={colonneAndamento(righe, id, periodo, negozio, negozi)} legenda={negozio ? negozi.filter((n) => n.id === negozio) : negozi} />
+        <ColonneImpilate colonne={andam.colonne} legenda={andam.legenda} />
       </section>
 
       {prodotti.length > 0 && (
@@ -167,8 +183,8 @@ function DettaglioReparto({ archivio, righe, periodo, negozio, reparto, negozi, 
                     <small>
                       {[p.quantita > 0 ? quantita(p.quantita, p.prodotto.unita) : "", `${p.acquisti} ${p.acquisti === 1 ? "acquisto" : "acquisti"}`].filter(Boolean).join(" · ")}
                       <span class="pallini">
-                        {p.negozi.map((n) => (
-                          <i key={n} style={{ "--c": coloreNegozio(n) }} title={negozi.find((x) => x.id === n)?.nome} />
+                        {p.sedi.map((s) => (
+                          <i key={s} style={{ "--c": coloreNegozio(nomi.catena(s)) }} title={nomi.breve(s)} />
                         ))}
                       </span>
                     </small>

@@ -67,7 +67,11 @@ export interface Scontrino {
   ora?: string;
   /** id del negozio */
   negozio: string;
+  /** Il nome del punto vendita come sullo scontrino ("Conad Aura") */
   puntoVendita?: string;
+  /** Indirizzo e città distinguono i punti vendita della stessa catena */
+  indirizzo?: string;
+  citta?: string;
   documento?: string;
   /** Totale complessivo dello scontrino, sconti compresi */
   totale: number;

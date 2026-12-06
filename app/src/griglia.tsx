@@ -5,7 +5,8 @@ import { èFineSettimana, euro, MESI_INIZIALI } from "./formato.ts";
 export type Vista = "mese" | "anno";
 
 export interface Selezione {
-  negozio: string;
+  /** id del punto vendita */
+  sede: string;
   indice: number;
 }
 
@@ -19,12 +20,14 @@ interface Props {
   verso: number;
   onSeleziona: (s: Selezione | null) => void;
   onSposta: (di: number) => void;
+  /** Riga piccola sotto il nome della catena, quando serve a distinguere il punto vendita */
+  luogo: (sede: string) => string | null;
 }
 
 /** Colonne da etichettare nella vista mensile: 1, 5, 10 … 25 (il 30 uscirebbe dal bordo). */
 const etichettaGiorno = (g: number) => g === 1 || (g % 5 === 0 && g < 30);
 
-export function Griglia({ vista, anno, mese, righe, selezione, verso, onSeleziona, onSposta }: Props) {
+export function Griglia({ vista, anno, mese, righe, selezione, verso, onSeleziona, onSposta, luogo }: Props) {
   const inizio = useRef<{ x: number; y: number } | null>(null);
   const colonne = righe[0]?.celle.length ?? 0;
 
@@ -59,15 +62,21 @@ export function Griglia({ vista, anno, mese, righe, selezione, verso, onSelezion
           ))}
         </div>
         {righe.map((r) => (
-          <div class="riga" role="row" key={r.negozio.id} style={{ "--c": `var(--n-${r.negozio.id}, var(--n-altro))` }}>
-            <span class="negozio">{r.negozio.nome}</span>
+          <div class="riga" role="row" key={r.sede.id} style={{ "--c": `var(--n-${r.sede.negozio}, var(--n-altro))` }}>
+            <span class="negozio">
+              <span>
+                {r.sede.catena}
+                {luogo(r.sede.id) && <small>{luogo(r.sede.id)}</small>}
+              </span>
+            </span>
             {r.celle.map((c, i) => {
               const livello = vista === "mese" ? livelloImporto(c.importo) : livelloConteggio(c.scontrini.length);
-              const scelta = selezione?.negozio === r.negozio.id && selezione.indice === i;
+              const scelta = selezione?.sede === r.sede.id && selezione.indice === i;
+              const nome = [r.sede.catena, luogo(r.sede.id)].filter(Boolean).join(" ");
               const titolo =
                 vista === "mese"
-                  ? `${r.negozio.nome}, ${i + 1}: ${c.scontrini.length ? euro(c.importo) : "nessuna spesa"}`
-                  : `${r.negozio.nome}, mese ${i + 1}: ${c.scontrini.length} spese`;
+                  ? `${nome}, ${i + 1}: ${c.scontrini.length ? euro(c.importo) : "nessuna spesa"}`
+                  : `${nome}, mese ${i + 1}: ${c.scontrini.length} spese`;
               return (
                 <button
                   key={i}
@@ -75,7 +84,7 @@ export function Griglia({ vista, anno, mese, righe, selezione, verso, onSelezion
                   class={`q l${livello}${scelta ? " scelta" : ""}`}
                   aria-label={titolo}
                   title={titolo}
-                  onClick={() => onSeleziona(scelta || !c.scontrini.length ? null : { negozio: r.negozio.id, indice: i })}
+                  onClick={() => onSeleziona(scelta || !c.scontrini.length ? null : { sede: r.sede.id, indice: i })}
                 />
               );
             })}

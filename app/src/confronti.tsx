@@ -2,7 +2,8 @@ import { useMemo, useState } from "preact/hooks";
 import { confrontaProdotto, confrontaTipologia, DA_CLASSIFICARE, elencoConfronti, tipologie, type Confronto, type RigaAnalisi, type Variante } from "./analisi.ts";
 import { giornoEsteso, percento, prezzoUnita } from "./formato.ts";
 import { Andamento, Barre, coloreNegozio } from "./grafici.tsx";
-import { FiltroNegozi } from "./reparti.tsx";
+import { FiltroSedi, sediConDati } from "./reparti.tsx";
+import type { Nomi } from "./sedi.ts";
 import type { Archivio, Unita } from "./tipi.ts";
 
 export type Modo = "prodotti" | "tipologie";
@@ -10,6 +11,7 @@ export type Modo = "prodotti" | "tipologie";
 interface Props {
   archivio: Archivio;
   righe: RigaAnalisi[];
+  nomi: Nomi;
   modo: Modo;
   onModo: (m: Modo) => void;
   prodotto: string | null;
@@ -22,14 +24,13 @@ interface Props {
 const UNITA: Record<Unita, string> = { kg: "al kg", l: "al litro", pz: "al pezzo" };
 
 export function Confronti(props: Props) {
-  const { archivio, righe, modo, prodotto, tipologia } = props;
+  const { archivio, righe, nomi, modo, prodotto, tipologia } = props;
   const [reparto, setReparto] = useState<string | null>(null);
-  const nomeNegozio = (id: string) => archivio.negozi.find((n) => n.id === id)?.nome ?? id;
   const confronti = useMemo(() => elencoConfronti(righe), [righe]);
   const tip = useMemo(() => tipologie(righe), [righe]);
 
-  if (prodotto) return <DettaglioProdotto {...props} nomeNegozio={nomeNegozio} />;
-  if (tipologia) return <DettaglioTipologia {...props} nomeNegozio={nomeNegozio} />;
+  if (prodotto) return <DettaglioProdotto {...props} />;
+  if (tipologia) return <DettaglioTipologia {...props} />;
 
   if (!confronti.length)
     return (
@@ -42,11 +43,11 @@ export function Confronti(props: Props) {
   const delReparto = (id: string | null) => !reparto || (id ?? DA_CLASSIFICARE.id) === reparto;
   const visibili = confronti.filter((c) => delReparto(c.prodotto.reparto));
   const tipVisibili = tip.filter((t) => delReparto(t.reparto === DA_CLASSIFICARE.id ? null : t.reparto));
-  const tipConfronto = tipVisibili.filter((t) => t.prodotti > 1 || t.negozi > 1);
-  const tipSingole = tipVisibili.filter((t) => t.prodotti === 1 && t.negozi === 1);
+  const tipConfronto = tipVisibili.filter((t) => t.prodotti > 1 || t.sedi > 1);
+  const tipSingole = tipVisibili.filter((t) => t.prodotti === 1 && t.sedi === 1);
   const gruppi: [string, Confronto[]][] = [
-    ["In più supermercati", visibili.filter((c) => c.negozi > 1)],
-    ["Formati diversi nello stesso supermercato", visibili.filter((c) => c.negozi === 1 && c.varianti.length > 1)],
+    ["In più punti vendita", visibili.filter((c) => c.sedi > 1)],
+    ["Formati diversi nello stesso punto vendita", visibili.filter((c) => c.sedi === 1 && c.varianti.length > 1)],
     ["Visti in un solo posto, per ora", visibili.filter((c) => c.varianti.length === 1)],
   ];
 
@@ -86,11 +87,11 @@ export function Confronti(props: Props) {
                         <span class="chi">
                           <strong>{c.prodotto.nome}</strong>
                           <small>
-                            {c.varianti.length > 1 ? `Conviene: ${nomeNegozio(primo.negozio)}${c.negozi === 1 ? `, ${primo.formato}` : ""}` : nomeNegozio(primo.negozio)}
+                            {c.varianti.length > 1 ? `Conviene: ${nomi.breve(primo.sede)}${c.sedi === 1 ? `, ${primo.formato}` : ""}` : nomi.breve(primo.sede)}
                             {c.vinceConSconto ? " · con sconto cambia" : ""}
                             <span class="pallini">
-                              {[...new Set(c.varianti.map((v) => v.negozio))].map((n) => (
-                                <i key={n} style={{ "--c": coloreNegozio(n) }} title={nomeNegozio(n)} />
+                              {[...new Set(c.varianti.map((v) => v.sede))].map((id) => (
+                                <i key={id} style={{ "--c": coloreNegozio(nomi.catena(id)) }} title={nomi.breve(id)} />
                               ))}
                             </span>
                           </small>
@@ -110,7 +111,7 @@ export function Confronti(props: Props) {
         <>
           <section class="carta">
           <h2>Tipologie da confrontare</h2>
-          {!tipConfronto.length && <p class="vuoto">Ancora nessuna: servono almeno due prodotti o due supermercati nella stessa tipologia.</p>}
+          {!tipConfronto.length && <p class="vuoto">Ancora nessuna: servono almeno due prodotti o due punti vendita nella stessa tipologia.</p>}
           <ul class="elenco">
             {tipConfronto
               .map((t) => (
@@ -119,7 +120,7 @@ export function Confronti(props: Props) {
                     <span class="chi">
                       <strong>{t.nome}</strong>
                       <small>
-                        {t.prodotti} {t.prodotti === 1 ? "prodotto" : "prodotti"} · {t.negozi} {t.negozi === 1 ? "supermercato" : "supermercati"}
+                        {t.prodotti} {t.prodotti === 1 ? "prodotto" : "prodotti"} · {t.sedi} {t.sedi === 1 ? "punto vendita" : "punti vendita"}
                       </small>
                     </span>
                     <span class="freccia">›</span>
@@ -147,18 +148,18 @@ export function Confronti(props: Props) {
 }
 
 /** Le varianti come barre: lunghezza = prezzo pieno; sotto, quando e se è stato pagato meno grazie allo sconto. */
-function VariantiBarre({ c, nomeNegozio, conProdotto, onProdotto }: { c: Confronto; nomeNegozio: (id: string) => string; conProdotto?: boolean; onProdotto?: (id: string) => void }) {
+function VariantiBarre({ c, nomi, conProdotto, onProdotto }: { c: Confronto; nomi: Nomi; conProdotto?: boolean; onProdotto?: (id: string) => void }) {
   const unita = c.prodotto.unita;
   return (
     <Barre
       voci={c.varianti.map((v: Variante, i) => ({
         chiave: v.chiave,
-        nome: conProdotto ? v.prodotto.nome : nomeNegozio(v.negozio),
+        nome: conProdotto ? v.prodotto.nome : nomi.breve(v.sede),
         valore: v.ultima.pieno,
         testo: prezzoUnita(v.ultima.pieno, unita),
         colore: coloreNegozio(v.negozio),
         sotto: [
-          conProdotto ? nomeNegozio(v.negozio) : "",
+          conProdotto ? nomi.breve(v.sede) : "",
           v.formato,
           i === 0 && c.varianti.length > 1 ? "più conveniente" : "",
           v.ultima.scontata ? `in sconto: pagato ${prezzoUnita(v.ultima.pagato, unita)}` : "",
@@ -174,13 +175,13 @@ function VariantiBarre({ c, nomeNegozio, conProdotto, onProdotto }: { c: Confron
   );
 }
 
-function NotaSconto({ c, nomeNegozio }: { c: Confronto; nomeNegozio: (id: string) => string }) {
+function NotaSconto({ c, nomi }: { c: Confronto; nomi: Nomi }) {
   const v = c.vinceConSconto;
   if (!v) return null;
   const primo = c.varianti[0]!;
   return (
     <p class="nota sconto">
-      Con lo sconto vincerebbe <strong>{c.prodotto.id === v.prodotto.id ? nomeNegozio(v.negozio) : `${v.prodotto.nome} (${nomeNegozio(v.negozio)})`}</strong>: pagato{" "}
+      Con lo sconto vincerebbe <strong>{c.prodotto.id === v.prodotto.id ? nomi.breve(v.sede) : `${v.prodotto.nome} (${nomi.breve(v.sede)})`}</strong>: pagato{" "}
       {prezzoUnita(v.ultima.pagato, c.prodotto.unita)}, contro {prezzoUnita(primo.ultima.pieno, c.prodotto.unita)} pieni del più conveniente. Il prezzo pieno lì è{" "}
       {prezzoUnita(v.ultima.pieno, c.prodotto.unita)}.
     </p>
@@ -193,7 +194,7 @@ function Divario({ c }: { c: Confronto }) {
   return <p class="nota">Il più caro costa il {percento(c.divario).replace("+", "")} in più del più conveniente.</p>;
 }
 
-function DettaglioProdotto({ righe, prodotto, onIndietro, onTipologia, nomeNegozio }: Props & { nomeNegozio: (id: string) => string }) {
+function DettaglioProdotto({ righe, nomi, prodotto, onIndietro, onTipologia }: Props) {
   const c = confrontaProdotto(righe, prodotto!);
   if (!c)
     return (
@@ -213,10 +214,11 @@ function DettaglioProdotto({ righe, prodotto, onIndietro, onTipologia, nomeNegoz
       </button>
       <section class="carta">
         <h2>{c.prodotto.nome}</h2>
-        <p class="nota">Prezzo pieno {UNITA[c.prodotto.unita]}, dall'ultimo acquisto in ogni supermercato e formato.</p>
-        <VariantiBarre c={c} nomeNegozio={nomeNegozio} />
+        <p class="nota">Prezzo pieno {UNITA[c.prodotto.unita]}, dall'ultimo acquisto in ogni punto vendita e formato.</p>
+        <VariantiBarre c={c} nomi={nomi} />
         <Divario c={c} />
-        <NotaSconto c={c} nomeNegozio={nomeNegozio} />
+        <NotaSconto c={c} nomi={nomi} />
+        <Indirizzi sedi={[...new Set(c.varianti.map((v) => v.sede))]} nomi={nomi} />
         {c.varianti.length === 1 && <p class="nota">Per ora l'hai preso solo qui: il confronto arriva con il prossimo acquisto altrove.</p>}
       </section>
       {c.prodotto.tipologia && (
@@ -228,17 +230,20 @@ function DettaglioProdotto({ righe, prodotto, onIndietro, onTipologia, nomeNegoz
   );
 }
 
-function DettaglioTipologia({ archivio, righe, tipologia, onIndietro, onProdotto, nomeNegozio }: Props & { nomeNegozio: (id: string) => string }) {
-  const [negozio, setNegozio] = useState<string | null>(null);
+function DettaglioTipologia({ righe, nomi, tipologia, onIndietro, onProdotto }: Props) {
+  const [sede, setSede] = useState<string | null>(null);
   const tutte = confrontaTipologia(righe, tipologia!);
-  const presenti = new Set(tutte.flatMap((g) => g.confronto.varianti.map((v) => v.negozio)));
-  const gruppi = confrontaTipologia(righe, tipologia!, negozio);
+  const presenti = sediConDati(
+    nomi,
+    tutte.flatMap((g) => g.confronto.varianti),
+  );
+  const gruppi = confrontaTipologia(righe, tipologia!, sede);
   return (
     <>
       <button type="button" class="indietro" onClick={onIndietro}>
         ‹ Indietro
       </button>
-      <FiltroNegozi negozi={archivio.negozi.filter((n) => presenti.has(n.id))} scelto={negozio} onScegli={setNegozio} />
+      <FiltroSedi sedi={presenti} nomi={nomi} scelta={sede} onScegli={setSede} />
       {gruppi.map(({ unita, confronto }) => {
         const prodotti = [...new Set(confronto.varianti.map((v) => v.prodotto.id))];
         return (
@@ -246,12 +251,29 @@ function DettaglioTipologia({ archivio, righe, tipologia, onIndietro, onProdotto
             <h2>
               {tipologia} · prezzo pieno {UNITA[unita]}
             </h2>
-            <VariantiBarre c={confronto} nomeNegozio={nomeNegozio} conProdotto onProdotto={prodotti.length > 1 ? onProdotto : undefined} />
+            <VariantiBarre c={confronto} nomi={nomi} conProdotto onProdotto={prodotti.length > 1 ? onProdotto : undefined} />
             <Divario c={confronto} />
-            <NotaSconto c={confronto} nomeNegozio={nomeNegozio} />
+            <NotaSconto c={confronto} nomi={nomi} />
+            <Indirizzi sedi={[...new Set(confronto.varianti.map((v) => v.sede))]} nomi={nomi} />
           </section>
         );
       })}
     </>
+  );
+}
+
+/** In fondo al confronto: dove sono i punti vendita, con indirizzo e città. */
+function Indirizzi({ sedi, nomi }: { sedi: string[]; nomi: Nomi }) {
+  const conIndirizzo = sedi.filter((id) => nomi.indirizzo(id));
+  if (!conIndirizzo.length) return null;
+  return (
+    <ul class="indirizzi">
+      {conIndirizzo.map((id) => (
+        <li key={id} style={{ "--c": coloreNegozio(nomi.catena(id)) }}>
+          <i />
+          <strong>{nomi.breve(id)}</strong> {nomi.indirizzo(id)}
+        </li>
+      ))}
+    </ul>
   );
 }

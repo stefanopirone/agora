@@ -206,6 +206,10 @@ export function convertiFoglio(t: { righe: Tabella; prodotti: Tabella; scontrini
     if (o) s.ora = o;
     const pv = col(r, "Punto vendita");
     if (pv) s.puntoVendita = pv;
+    const ind = col(r, "Indirizzo");
+    if (ind) s.indirizzo = ind;
+    const citta = col(r, "Città", "Citta", "Comune");
+    if (citta) s.citta = citta;
     const doc = col(r, "Documento n.", "Documento").replace(/^'/, "");
     if (doc) s.documento = doc;
     const risp = numero(col(r, "Risparmio €", "Risparmio"));
