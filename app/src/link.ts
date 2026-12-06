@@ -1,3 +1,4 @@
+import { slug } from "./foglio.ts";
 import type { Archivio } from "./tipi.ts";
 
 /**
@@ -18,7 +19,8 @@ export function leggiLink(hash: string): Richiesta | null {
   if (!m) return null;
   const q = new URLSearchParams(m[1]);
   const data = q.get("data") ?? "";
-  const negozio = (q.get("negozio") ?? "").trim().toLowerCase();
+  // Come gli id delle catene nel file: "Oasi" → "oasi", "Conad City" → "conad-city"
+  const negozio = slug(q.get("negozio") ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !negozio) return null;
   const n = Number(q.get("importo"));
   return { data, negozio, importo: q.has("importo") && Number.isFinite(n) && n !== 0 ? Math.abs(n) : null };

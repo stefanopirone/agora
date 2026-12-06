@@ -61,6 +61,7 @@ export function App() {
       setErrore(`Non trovo lo scontrino di ${a.negozi.find((n) => n.id === r.negozio)?.nome ?? r.negozio} del ${giornoEsteso(r.data)} nei dati di questo telefono: importa il file aggiornato.`);
       return;
     }
+    setErrore(null);
     setPeriodo({ anno: Number(r.data.slice(0, 4)), mese: Number(r.data.slice(5, 7)) });
     const nuova = { ...INIZIO, scontrino: id };
     history.pushState(nuova, "");
@@ -85,7 +86,10 @@ export function App() {
         usa(a ?? archivioDemo(), !a);
         segui(a ?? null);
       })
-      .catch(() => usa(archivioDemo(), true));
+      .catch(() => {
+        usa(archivioDemo(), true);
+        segui(null);
+      });
     const cambio = () => segui(salvato.current);
     addEventListener("hashchange", cambio);
     const torna = (e: PopStateEvent) => setPagina((e.state as Pagina | null) ?? INIZIO);
@@ -139,6 +143,7 @@ export function App() {
   const togli = async () => {
     if (!confirm("Tolgo i tuoi dati da questo telefono? Il foglio e il file restano dove sono.")) return;
     await dimentica();
+    salvato.current = null;
     usa(archivioDemo(), true);
   };
 
@@ -183,11 +188,13 @@ export function App() {
         <div>
           <h1>Agorà</h1>
           <p class="sotto">{demo ? "Dati di esempio" : `I tuoi dati · ${archivio.scontrini.length} scontrini`}</p>
-          <p class="sotto">
-            <a href={LINK_KAKEBO} target="_blank" rel="noopener">
-              Kakebo ↗
-            </a>
-          </p>
+          {!demo && (
+            <p class="sotto">
+              <a href={LINK_KAKEBO} target="_blank" rel="noopener">
+                Kakebo ↗
+              </a>
+            </p>
+          )}
         </div>
         <button type="button" class="bottone" onClick={() => file.current?.click()}>
           Importa

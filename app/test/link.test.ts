@@ -31,6 +31,9 @@ describe("leggiLink", () => {
   it("legge data, negozio e importo", () => {
     expect(leggiLink("#spesa?data=2026-12-05&negozio=Oasi&importo=-60")).toEqual({ data: "2026-12-05", negozio: "oasi", importo: 60 });
   });
+  it("il negozio si scrive come l'id della catena, anche con spazi o maiuscole", () => {
+    expect(leggiLink("#spesa?data=2026-12-05&negozio=Conad%20City")?.negozio).toBe("conad-city");
+  });
   it("l'importo è facoltativo", () => {
     expect(leggiLink("#spesa?data=2026-12-05&negozio=conad")).toEqual({ data: "2026-12-05", negozio: "conad", importo: null });
   });
