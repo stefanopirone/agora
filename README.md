@@ -43,6 +43,7 @@ Ogni **punto vendita** (catena + indirizzo e città) è distinto: due Conad in p
 - Griglia annuale: un quadratino per mese; l'intensità dice quante volte ci si è andati (1, 2–3, 4–6, 7 o più).
 - Swipe a destra e a sinistra (o le frecce) per cambiare mese o anno; toccando un quadratino si vedono gli scontrini.
 - Riepilogo del periodo: totale, quota in buoni pasto, spesa per supermercato; nel mese l'elenco degli scontrini, nell'anno il mese per mese.
+- **Dettaglio dello scontrino**: toccando una spesa (nell'elenco o nel riquadro di un quadratino) si vedono negozio e indirizzo, pagamenti, sconti e tutte le righe divise per reparto, con il prezzo per kg, litro o pezzo e la voce com'è scritta sullo scontrino. Toccando una riga si apre il confronto di quel prodotto.
 
 **Reparti** (pesce, carne, frutta e verdura, banco salumi e formaggi, colazione, dispensa, bevande, casalinghi)
 - Spesa per reparto nel mese o nell'anno scelto, con la variazione rispetto al periodo prima; filtro per supermercato.

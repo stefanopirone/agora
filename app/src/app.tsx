@@ -9,6 +9,7 @@ import { coloreNegozio } from "./grafici.tsx";
 import { Griglia, type Selezione, type Vista } from "./griglia.tsx";
 import { FileNonValido, leggiArchivio } from "./importa.ts";
 import { Reparti } from "./reparti.tsx";
+import { DettaglioScontrino } from "./scontrino.tsx";
 import { idSede, nomi as nomiDa, type Nomi } from "./sedi.ts";
 import type { Archivio, Scontrino } from "./tipi.ts";
 
@@ -22,10 +23,12 @@ interface Pagina {
   reparto: string | null;
   prodotto: string | null;
   tipologia: string | null;
+  /** Scontrino aperto nel dettaglio */
+  scontrino: string | null;
   modo: Modo;
 }
 
-const INIZIO: Pagina = { sezione: "calendario", reparto: null, prodotto: null, tipologia: null, modo: "prodotti" };
+const INIZIO: Pagina = { sezione: "calendario", reparto: null, prodotto: null, tipologia: null, scontrino: null, modo: "prodotti" };
 
 export function App() {
   const [archivio, setArchivio] = useState<Archivio | null>(null);
@@ -161,7 +164,18 @@ export function App() {
         </p>
       )}
 
-      {pagina.sezione === "calendario" && (
+      {pagina.sezione === "calendario" && pagina.scontrino && (
+        <DettaglioScontrino
+          archivio={archivio}
+          scontrino={archivio.scontrini.find((s) => s.id === pagina.scontrino) ?? archivio.scontrini[0]!}
+          righe={analisi.filter((r) => r.scontrino.id === pagina.scontrino)}
+          nomi={nomi}
+          onProdotto={(id) => vai({ sezione: "confronti", prodotto: id, tipologia: null, scontrino: null })}
+          onIndietro={indietro}
+        />
+      )}
+
+      {pagina.sezione === "calendario" && !pagina.scontrino && (
         <>
           <section class="carta">
             {comandi}
@@ -176,7 +190,7 @@ export function App() {
               onSposta={sposta}
               luogo={nomi.luogo}
             />
-            {selezione && <DettaglioCella righe={righeGriglia} selezione={selezione} vista={vista} anno={periodo.anno} nomi={nomi} />}
+            {selezione && <DettaglioCella righe={righeGriglia} selezione={selezione} vista={vista} anno={periodo.anno} nomi={nomi} onApri={(id) => vai({ scontrino: id })} />}
           </section>
 
           <section class="carta">
@@ -213,6 +227,7 @@ export function App() {
               <ElencoScontrini
                 scontrini={righeGriglia.flatMap((r) => r.celle.flatMap((c) => c.scontrini)).sort((a, b) => (b.data + (b.ora ?? "")).localeCompare(a.data + (a.ora ?? "")))}
                 nomi={nomi}
+                onApri={(id) => vai({ scontrino: id })}
                 conData
               />
             </section>
@@ -315,7 +330,7 @@ export function App() {
   );
 }
 
-function DettaglioCella({ righe, selezione, vista, anno, nomi }: { righe: RigaGriglia[]; selezione: Selezione; vista: Vista; anno: number; nomi: Nomi }) {
+function DettaglioCella({ righe, selezione, vista, anno, nomi, onApri }: { righe: RigaGriglia[]; selezione: Selezione; vista: Vista; anno: number; nomi: Nomi; onApri: (id: string) => void }) {
   const scelti = righe.find((r) => r.sede.id === selezione.sede)?.celle[selezione.indice]?.scontrini ?? [];
   if (!scelti.length) return null;
   return (
@@ -323,18 +338,20 @@ function DettaglioCella({ righe, selezione, vista, anno, nomi }: { righe: RigaGr
       <h3>
         {nomi.breve(selezione.sede)} · {vista === "mese" ? giornoEsteso(scelti[0]!.data) : `${MESI[selezione.indice]} ${anno}`}
       </h3>
-      <ElencoScontrini scontrini={scelti} nomi={nomi} />
+      <ElencoScontrini scontrini={scelti} nomi={nomi} onApri={onApri} />
     </div>
   );
 }
 
-function ElencoScontrini({ scontrini, nomi, conData }: { scontrini: Scontrino[]; nomi: Nomi; conData?: boolean }) {
+/** Elenco di spese; toccandone una si apre il dettaglio dello scontrino. */
+function ElencoScontrini({ scontrini, nomi, conData, onApri }: { scontrini: Scontrino[]; nomi: Nomi; conData?: boolean; onApri: (id: string) => void }) {
   return (
     <ul class="scontrini">
       {scontrini.map((s) => {
         const buoni = s.pagamenti.filter((p) => p.buoniPasto).reduce((a, p) => a + p.importo, 0);
         return (
           <li key={s.id} style={{ "--c": coloreNegozio(s.negozio) }}>
+            <button type="button" onClick={() => onApri(s.id)} aria-label={`Dettaglio dello scontrino di ${nomi.breve(idSede(s))}, ${giornoEsteso(s.data)}, ${euro(s.totale)}`}>
             <span class="pallino" />
             <span class="chi">
               <strong>{nomi.breve(idSede(s))}</strong>
@@ -348,6 +365,8 @@ function ElencoScontrini({ scontrini, nomi, conData }: { scontrini: Scontrino[];
               <strong>{euro(s.totale)}</strong>
               <small>{buoni ? `${euro(buoni)} buoni pasto` : (s.pagamenti[0]?.metodo ?? "")}</small>
             </span>
+            <span class="freccia">›</span>
+            </button>
           </li>
         );
       })}
